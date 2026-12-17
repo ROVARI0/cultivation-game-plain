@@ -17,10 +17,7 @@ local streamBounds
 local message, messageTime = "", 0
 local showDebug = false
 local worldCanvas, worldResample
-local jumpBuffer = 0
-local jumpX, jumpY = 0, 0
 local MAX_MOVEMENT_STEP = 1 / 120
-local JUMP_BUFFER_TIME = 0.16
 -- Keep a 1424 x 800 world view at the reference aspect ratio.
 local function framing()
     local w,h = love.graphics.getDimensions()
@@ -140,19 +137,10 @@ function Game.load()
     stream()
     prepareWorld(0, left, top, right, bottom)
 
-    jumpBuffer = 0
 end
 
 local function drive()
     local dx, dy = Input.moveDirection()
-    -- Keep a late airborne press until touchdown. A blocked attempt is
-    -- consumed too, so walking or turning cannot trigger it later.
-    if jumpBuffer > 0 and not (Player.step and Player.step.jumping) then
-        jumpBuffer = 0
-        Player.move(chunks, jumpX, jumpY, true)
-        return jumpX, jumpY
-    end
-
     if dx ~= 0 or dy ~= 0 then
         Player.move(chunks, dx, dy, false)
         return dx, dy
@@ -176,14 +164,13 @@ local function updateMovement(step)
     end
     local touchingLedge = Player.update(step)
     if touchingLedge and messageTime <= 0 then
-        notify("Press Space to jump across the ledge.")
+        notify("Ledge ahead. Find a way around.")
     end
     local landedUpward = startedMotion and startedMotion.jumping
         and startedMotion.endZ > startedMotion.startZ and not Player.step
     if landedUpward then
         renderer:pressLandingTile(Player.tileX, Player.tileY)
     end
-    jumpBuffer = math.max(0, jumpBuffer - step)
     local lookX, lookY = Projection.toWorld(dx, dy, 0)
 
     local motion = Player.step
@@ -307,7 +294,7 @@ function Game.draw()
 
     love.graphics.setColor(0.09, 0.13, 0.10, 0.86)
     if showDebug then
-    local controls = "WASD / Arrows   Space Jump   RMB Sky Punch   F5 Save   F1 Debug"
+    local controls = "WASD / Arrows   Space Float/Land   RMB Sky Punch   F5 Save   F1 Debug"
     love.graphics.rectangle("fill", 12, 12, love.graphics.getFont():getWidth(controls) + 18, 28, 4, 4)
     love.graphics.setColor(0.96, 0.95, 0.86, 1)
     love.graphics.print(controls, 21, 18)
@@ -336,7 +323,6 @@ function Game.mousepressed(x, y, button)
     if button == 2 and camera then
         local started = Combat.start(Player,chunks,camera,x,y)
         if started then
-            jumpBuffer = 0
             local a = Combat.active
             aimStatus = ("Click %.0f, %.0f   Target tile %d, %d   Travel %+.0f, %+.0f px"):format(
                 x, y, a.target.tx, a.target.ty,
@@ -368,7 +354,6 @@ local function returnToSpawn()
     Player.facing = "right"
     camera = Camera.new(Player.x, Player.y, framing())
     streamBounds = nil
-    jumpBuffer = 0
     local left, top, right, bottom = stream()
     while chunks:hasRequest() do chunks:generate(size, 0.02) end
     prepareWorld(0, left, top, right, bottom)
@@ -378,10 +363,9 @@ end
 function Game.keypressed(key)
     if key == "f6" then return returnToSpawn() end
     local action = Input.actionForKey(key)
-    if action == "jump" then
-        if Combat.active then return end
-        jumpX, jumpY = Input.moveDirection()
-        jumpBuffer = JUMP_BUFFER_TIME
+    if action == "toggleFloat" then
+        if Combat.active or (Player.step and Player.step.jumping) then return end
+        Player.floatEnabled = not Player.floatEnabled
         return
     end
     if action == "toggleDebug" then showDebug = not showDebug end

@@ -26,8 +26,8 @@ function love.draw()
     Game.draw()
 end
 
-function love.keypressed(key)
-    Game.keypressed(key)
+function love.keypressed(key, scancode, isrepeat)
+    if not isrepeat then Game.keypressed(key) end
 end
 
 function love.mousepressed(x, y, button)

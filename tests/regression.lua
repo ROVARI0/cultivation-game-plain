@@ -36,9 +36,12 @@ function love.load()
     assert(not Combat.active and Player.x>x)
     Game.keypressed("space")
     frame()
-    assert(Player.step and Player.step.jumping)
+    assert(not Player.step and Player.floatClip=="rise")
     for i=1,60 do Game.update(1/60) end
-    assert(not Player.step)
+    assert(not Player.step and Player.floatClip=="glide")
+    Game.keypressed("space")
+    for i=1,35 do Game.update(1/60) end
+    assert(not Player.floatClip and Player.floatLift==0)
     local old=love.keyboard.isDown
     love.keyboard.isDown=function(key) return key=="d" end
     local start=Player.x
@@ -58,6 +61,6 @@ function love.load()
         assert(love.window.updateMode(s[1],s[2],{resizable=true}))
         frame()
     end
-    print("PASS meadow, inputs, camera, draw, jump, combat, streaming, save and spawn")
+    print("PASS meadow, inputs, camera, draw, float, combat, streaming, save and spawn")
     love.event.quit()
 end

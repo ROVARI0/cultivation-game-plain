@@ -15,34 +15,49 @@ function love.load()
             game.update(1/60)
             assert(math.abs(player.floatLift-lift)<2.2)
             local clip,index=player.animationFrame()
-            assert(clip.frames[index] and not clip.path:find("/walk/"))
+            assert(clip.frames[index] and not player.step)
+            local kind = player.floatClip or (player.walking and "walk" or "idle")
+            assert(clip.path:find("/"..kind.."/"),clip.path)
         end
         if draw then game.draw() end
     end
+    local function checkDirections(floating)
+        local seen={}
+        for _,k in ipairs({"w","wa","a","as","s","sd","d","dw"}) do
+            local pressed={}
+            for ch in k:gmatch(".") do pressed[ch]=true end
+            advance(5,pressed,true)
+            assert(player.walking and (player.floatClip=="glide")==floating)
+            assert(not seen[player.facing],player.facing)
+            seen[player.facing]=true
+        end
+    end
+    checkDirections(false)
+    advance(32,{},true)
+    assert(not player.walking and player.floatLift==0)
+    game.keypressed("space")
     advance(12,{d=true},true)
     assert(player.floatClip=="rise")
-    advance(5,{},true)
+    game.keypressed("space")
+    advance(5,{d=true},true)
     assert(player.floatClip=="land")
+    game.keypressed("space")
     advance(36,{d=true},true)
     assert(player.floatClip=="glide" and player.floatLift>7)
-    local seen={}
-    for _,k in ipairs({"w","wa","a","as","s","sd","d","dw"}) do
-        local pressed={}
-        for ch in k:gmatch(".") do pressed[ch]=true end
-        advance(5,pressed,true)
-        assert(player.floatClip=="glide")
-        assert(not seen[player.facing],player.facing)
-        seen[player.facing]=true
-    end
-    advance(32,{},true)
-    assert(player.floatLift==0 and not player.floatClip)
-    advance(34,{d=true})
+    checkDirections(true)
+    local x,y=player.x,player.y
+    advance(65,{},true)
+    assert(player.floatClip=="glide" and player.x==x and player.y==y)
     game.keypressed("space")
-    advance(1,{d=true},true)
-    assert(player.step and player.step.jumping)
-    advance(40,{})
-    assert(not player.step and player.floatLift==0)
+    advance(34,{d=true},true)
+    assert(player.walking and player.floatLift==0 and not player.floatClip)
     game.keypressed("f6")
+    game.keypressed("space")
+    advance(40,{})
+    assert(player.floatClip=="glide")
+    game.keypressed("f6")
+    assert(not player.floatEnabled and player.floatLift==0)
+    game.keypressed("space")
     advance(40,{d=true})
     local height=player.floatLift
     game.mousepressed(850,370,2)
@@ -51,6 +66,6 @@ function love.load()
     advance(145,{},true)
     assert(not combat.active and player.floatLift==0)
     love.keyboard.isDown=original
-    print("PASS levitation, early reversal, eight turns, landing, mid-glide jump and punch")
+    print("PASS walk, float toggle, reversal, eight directions, hover, landing, respawn and punch")
     love.event.quit()
 end

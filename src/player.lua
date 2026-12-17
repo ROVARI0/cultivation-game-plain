@@ -11,6 +11,8 @@ local JUMP_ARC = 0.58
 local LEDGE_CLEARANCE = 0.16
 local CLIFF_TIME = 0.32
 
+local WALK_FRAME_COUNT = 15
+local FRAME_TRAVEL = 104 / WALK_FRAME_COUNT
 local Float = require("src.levitation")
 local IDLE_FRAME_COUNT = 15
 local JUMP_FRAME_COUNT = 15
@@ -128,9 +130,11 @@ end
 local function loadAnimations()
     if Player.jumpClips then return end
     sharpenShader = love.graphics.newShader(SHARPEN_SOURCE)
+    Player.walkClips = {}
     Player.floatClips, Player.idleClips, Player.jumpClips = {}, {}, {}
 
     for direction, pose in pairs(directions) do
+        Player.walkClips[direction] = loadClip("walk", pose, WALK_FRAME_COUNT, pose[3])
         local clips = {}
         for _, kind in ipairs({"rise","glide","land"}) do
             clips[kind] = loadClip(kind, pose, 8, IDLE_FOOT_Y)
@@ -156,7 +160,7 @@ function Player.load(x, y, tile)
     Player.elevation = tile.height
     Player.x, Player.y = Projection.toWorld(x, y, Player.elevation)
 
-    Player.facing = "down"
+    Player.facing, Player.stride = "down", 0
     Float.reset(Player)
     Player.idleFacing, Player.idleTime = nil, 0
     Player.walking, Player.step = false, nil
@@ -342,6 +346,7 @@ local function walk(input, dt)
         Player.x, Player.y = Projection.toWorld(x, y, Player.elevation)
         Player.landingTime = 0
         Player.walking = true
+        Player.stride = (Player.stride + distance / FRAME_TRAVEL) % WALK_FRAME_COUNT
         Player.idleFacing, Player.idleTime = nil, 0
     end
     return ledge
@@ -373,6 +378,10 @@ local function updateMotion(dt)
 
     local elapsed = math.min(step.duration, step.elapsed + dt)
     local fraction = elapsed / step.duration
+    if Player.walking then
+        local travel = (elapsed - step.elapsed) / step.duration * step.length
+        Player.stride = (Player.stride + travel / FRAME_TRAVEL) % WALK_FRAME_COUNT
+    end
     step.elapsed = elapsed
 
     local z = step.startZ + (step.endZ - step.startZ) * fraction
@@ -412,7 +421,7 @@ function Player.update(dt)
         -- The jump takes over from the current visual height.
         Player.floatLift = step.initialLift * math.max(0, 1-step.elapsed/.15)^2
     else
-        Float.update(Player, dt, Player.walking)
+        Float.update(Player, dt)
         if Player.floatClip then Player.idleTime = 0 end
     end
     return ledge
@@ -444,8 +453,12 @@ function Player.animationFrame()
         return Player.floatClips[Player.facing][Player.floatClip], Player.floatFrame
     end
 
+    if step or Player.walking then
+        return Player.walkClips[Player.facing], math.floor(Player.stride) + 1
+    end
+
     -- Hold the contact pose only at rest. Walking or jumping can resume
-    -- immediately, including a buffered jump on the landing update.
+    -- immediately, even on the landing update.
     if Player.landingTime > 0 then
         return Player.jumpClips[Player.facing], JUMP_FRAME_COUNT
     end

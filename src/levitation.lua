@@ -6,15 +6,17 @@ local function smooth(x)
 end
 
 function Float.reset(p)
+    p.floatEnabled = false
     p.floatProgress, p.floatPhase, p.floatLift = 0, 0, 0
     p.floatClip, p.floatFrame = nil, nil
 end
 
-function Float.update(p, dt, moving)
+function Float.update(p, dt)
+    local enabled = p.floatEnabled
     local t = p.floatProgress
-    if not moving and t == 0 then return end
-    -- Retrace partial starts on a quick release. Turning never resets the clock.
-    t = math.min(1, math.max(0, t + (moving and dt or -dt)/transition))
+    if not enabled and t == 0 then return end
+    -- Retrace partial starts on a second tap. Turning never resets the clock.
+    t = math.min(1, math.max(0, t + (enabled and dt or -dt)/transition))
     if t < 1e-7 then return Float.reset(p) end
     if t > 1-1e-7 then t = 1 end
     if t == 1 and p.floatProgress == 1 then
@@ -27,8 +29,8 @@ function Float.update(p, dt, moving)
         p.floatClip, p.floatFrame = "glide", 1 + math.floor(p.floatPhase*8)
     else
         local i = math.min(7, math.floor(t*8))
-        p.floatClip = moving and "rise" or "land"
-        p.floatFrame = moving and i+1 or 8-i
+        p.floatClip = enabled and "rise" or "land"
+        p.floatFrame = enabled and i+1 or 8-i
     end
 end
 return Float

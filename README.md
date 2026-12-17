@@ -4,8 +4,9 @@ Extract the entire project4 folder. With LÖVE 11.5 installed, drag project4 ont
 
 The default 1280 × 720 window is the preview framing. The opening clearing is fixed, with seeded groves continuing beyond it. The map uses flat grass everywhere. The original terrain art is included for future use.
 
-- WASD or arrows lift the character and glide. Release to land.
-- Levitation follows normal ground collision. Use Space to jump.
+- WASD or arrow keys walk in eight directions. Release to idle.
+- Tap Space to float. Use the same keys to glide or release them to hover in place. Tap Space again to land and resume walking.
+- Floating keeps normal terrain collisions. Sky Punch and returning to spawn end floating. Jump is unbound.
 - Right mouse button performs Sky Punch
 - F1 toggles controls and diagnostics
 - F5 saves
