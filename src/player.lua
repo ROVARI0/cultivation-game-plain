@@ -11,9 +11,7 @@ local JUMP_ARC = 0.58
 local LEDGE_CLEARANCE = 0.16
 local CLIFF_TIME = 0.32
 
--- One complete walk cycle covers the same distance at any playback rate.
-local WALK_FRAME_COUNT = 15
-local FRAME_TRAVEL = 104 / WALK_FRAME_COUNT
+local Float = require("src.levitation")
 local IDLE_FRAME_COUNT = 15
 local JUMP_FRAME_COUNT = 15
 local JUMP_APEX_FRAME = 10
@@ -27,6 +25,7 @@ local BLINK_CYCLE = 2 * IDLE_LOOP_TIME
 local IDLE_FOOT_Y = 243
 local FRAME_SIZE = 256
 local SPRITE_SCALE = 0.29
+Player.spriteScale = SPRITE_SCALE
 local CHARACTER_DIR = "assets/characters/cultivators/"
 
 local sharpenShader
@@ -129,10 +128,14 @@ end
 local function loadAnimations()
     if Player.jumpClips then return end
     sharpenShader = love.graphics.newShader(SHARPEN_SOURCE)
-    Player.clips, Player.idleClips, Player.jumpClips = {}, {}, {}
+    Player.floatClips, Player.idleClips, Player.jumpClips = {}, {}, {}
 
     for direction, pose in pairs(directions) do
-        Player.clips[direction] = loadClip("walk", pose, WALK_FRAME_COUNT, pose[3])
+        local clips = {}
+        for _, kind in ipairs({"rise","glide","land"}) do
+            clips[kind] = loadClip(kind, pose, 8, IDLE_FOOT_Y)
+        end
+        Player.floatClips[direction] = clips
 
         local idle = loadClip("idle", pose, IDLE_FRAME_COUNT, IDLE_FOOT_Y)
         idle.hasBlink = pose[1]:sub(1, 5) ~= "north"
@@ -153,7 +156,8 @@ function Player.load(x, y, tile)
     Player.elevation = tile.height
     Player.x, Player.y = Projection.toWorld(x, y, Player.elevation)
 
-    Player.facing, Player.stride = "down", 0
+    Player.facing = "down"
+    Float.reset(Player)
     Player.idleFacing, Player.idleTime = nil, 0
     Player.walking, Player.step = false, nil
     Player.keyboard = nil
@@ -264,7 +268,10 @@ local function startMotion(chunks, x, y, tx, ty, jumping, keyboardJump)
 
     Player.tileX, Player.tileY = x, y
     Player.landingTime = 0
+    local lift = Player.floatLift
+    if jumping then Float.reset(Player) end
     Player.step = {
+        initialLift = lift,
         tx = tx,
         ty = ty,
         startX = Player.gridX,
@@ -336,12 +343,11 @@ local function walk(input, dt)
         Player.landingTime = 0
         Player.walking = true
         Player.idleFacing, Player.idleTime = nil, 0
-        Player.stride = (Player.stride + distance / FRAME_TRAVEL) % WALK_FRAME_COUNT
     end
     return ledge
 end
 
-function Player.update(dt)
+local function updateMotion(dt)
     Player.landingTime = math.max(0, Player.landingTime - dt)
     local step = Player.step
     Player.walking = step ~= nil and not step.jumping
@@ -367,7 +373,6 @@ function Player.update(dt)
 
     local elapsed = math.min(step.duration, step.elapsed + dt)
     local fraction = elapsed / step.duration
-    local travel = (elapsed - step.elapsed) / step.duration * step.length
     step.elapsed = elapsed
 
     local z = step.startZ + (step.endZ - step.startZ) * fraction
@@ -390,9 +395,6 @@ function Player.update(dt)
     Player.elevation = z
     Player.x, Player.y = Projection.toWorld(Player.gridX, Player.gridY, z)
 
-    if Player.walking then
-        Player.stride = (Player.stride + travel / FRAME_TRAVEL) % WALK_FRAME_COUNT
-    end
 
     if elapsed == step.duration then
         Player.tileX, Player.tileY = step.tx, step.ty
@@ -401,6 +403,19 @@ function Player.update(dt)
         if step.length > 0 then Player.walkSpeed = WALK_SPEED end
         Player.step = nil
     end
+end
+
+function Player.update(dt)
+    local ledge = updateMotion(dt)
+    local step = Player.step
+    if step and step.jumping then
+        -- The jump takes over from the current visual height.
+        Player.floatLift = step.initialLift * math.max(0, 1-step.elapsed/.15)^2
+    else
+        Float.update(Player, dt, Player.walking)
+        if Player.floatClip then Player.idleTime = 0 end
+    end
+    return ledge
 end
 
 -- Use the same motion clock for drawing and visibility. The seven source
@@ -425,8 +440,8 @@ function Player.animationFrame()
         return Player.jumpClips[Player.facing], jumpFrame(step)
     end
 
-    if step or Player.walking then
-        return Player.clips[Player.facing], math.floor(Player.stride) + 1
+    if Player.floatClip then
+        return Player.floatClips[Player.facing][Player.floatClip], Player.floatFrame
     end
 
     -- Hold the contact pose only at rest. Walking or jumping can resume
@@ -487,7 +502,7 @@ function Player.drawBody()
     love.graphics.setShader(sharpenShader)
     love.graphics.draw(
         clip.image, clip.frames[frame],
-        Player.x, Player.y, 0,
+        Player.x, Player.y - Player.floatLift, 0,
         clip.scale, clip.scale, clip.footX, clip.footY
     )
     love.graphics.setShader(previousShader)

@@ -111,7 +111,7 @@ function Shadow:prepare(player, nearby, changes, drawn)
         local clearance = math.max(0, player.elevation - baseline) * rise
         lift = 30 * (1 - math.exp(-clearance / 34))
     end
-    self.shader:send("lift", lift)
+    self.shader:send("lift", lift + (player.floatLift or 0))
 
     -- Cull in grid coordinates. The projected silhouette is much narrower
     -- along one tile axis than its screen-aligned bounding rectangle.
@@ -142,7 +142,7 @@ function Shadow:draw(cell, player, squash, alpha)
     self.root[1] = player.x - cell.sx
     self.root[2] = (player.gridX + player.gridY - cell.x - cell.y) * hh
     self.shader:send("root", self.root)
-    self.shader:send("gap", math.max(0, (player.elevation - cell.z) * rise + (player.punchClearance or 0)))
+    self.shader:send("gap", math.max(0, (player.elevation - cell.z) * rise + (player.punchClearance or 0) + (player.floatLift or 0)))
     g.setShader(self.shader)
     g.setColor(0.035, 0.33, 0.13, alpha)
     g.draw(self.clip.image, cell.sx - hw, cell.sy + squash - hh, 0, self.scaleX, self.scaleY)

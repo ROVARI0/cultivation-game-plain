@@ -17,12 +17,14 @@ function M.start(p,chunks,camera,x,y)
     -- Preserve the viewport that supplied the pointer coordinates.
     local headroom=(love.graphics.getHeight()/2-24)/camera.zoom+p.y-camera.y
     local height=math.max(48,math.min(headroom-78,math.max(C.height,p.y-b.y+48)))
+    local lift = p.floatLift or 0
+    require("src.levitation").reset(p)
     p.stopWalk()
     p.landingTime=0
     p.idleTime=0
     p.facing=facing
     M.active={x=p.x,y=p.y,z=p.elevation,gx=p.gridX,gy=p.gridY,
-        target=b,sign=direction=="west" and 1 or -1,direction=direction,time=0,bodyY=p.y,progress=0,
+        target=b,sign=direction=="west" and 1 or -1,direction=direction,time=0,initialLift=lift,bodyY=p.y-lift,progress=0,
         height=height,camX=camera.x,camY=camera.y}
     return true
 end

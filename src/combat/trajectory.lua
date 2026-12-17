@@ -14,7 +14,8 @@ function M.advance(a,p,chunks,dt,C,A,camera)
     p.x,p.y=Projection.toWorld(p.gridX,p.gridY,p.elevation)
     -- The body follows one continuous curve over stepped ground.
     local height=lift*(1-d)*a.height
-    a.bodyY=mix(a.y,b.y)-height
+    local settle=(a.initialLift or 0)*(1-ease(t/C.anticipation))
+    a.bodyY=mix(a.y,b.y)-height-settle
     p.punchClearance=math.max(0,p.y-a.bodyY)
     a.progress=d
     local contact=not a.landed and t>=A.hit

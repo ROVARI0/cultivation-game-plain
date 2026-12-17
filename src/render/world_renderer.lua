@@ -326,7 +326,7 @@ function Renderer:updateTreeVisibility(p, depth, points, dt)
         state.covering = false
     end
 
-    local footY = p.y + (self.playerSquash or 0)
+    local footY = p.y - p.floatLift + (self.playerSquash or 0)
     for _, cell in ipairs(self.nearby) do
         local sprite = cell.treeSprite or cell.fadeSprite
         local mask = sprite and self.treeMasks[sprite]
