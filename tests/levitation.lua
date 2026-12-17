@@ -15,6 +15,7 @@ function love.load()
             game.update(1/60)
             assert(math.abs(player.floatLift-lift)<2.2)
             local clip,index=player.animationFrame()
+            if player.floatClip then assert(player.stride == 0) end
             assert(clip.frames[index] and not player.step)
             local kind = player.floatClip or (player.walking and "walk" or "idle")
             assert(clip.path:find("/"..kind.."/"),clip.path)
@@ -33,6 +34,7 @@ function love.load()
         end
     end
     checkDirections(false)
+    assert(player.stride > 0 and not player.floatEnabled)
     advance(32,{},true)
     assert(not player.walking and player.floatLift==0)
     game.keypressed("space")

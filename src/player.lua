@@ -422,7 +422,8 @@ function Player.update(dt)
         Player.floatLift = step.initialLift * math.max(0, 1-step.elapsed/.15)^2
     else
         Float.update(Player, dt)
-        if Player.floatClip then Player.idleTime = 0 end
+        -- Keep the walk cycle at its first frame until the feet touch down.
+        if Player.floatClip then Player.idleTime, Player.stride = 0, 0 end
     end
     return ledge
 end
