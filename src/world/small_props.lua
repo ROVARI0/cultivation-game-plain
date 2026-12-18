@@ -7,34 +7,36 @@ local logRotation = {[downKey]=0,[upKey]=0}
 
 -- Scale each sprite to its intended in-world height when building the atlas.
 Props.sprites = {
-    {key = "spirit-bloom", file = "spirit-bloom-clean", height = 54,
-        autoCrop = true, edgeBoost = 0.78, groundOrigin = 0.98},
+    {key="moss-rocks", file="moss-rocks", height=69, x=0,y=0,w=137,h=99, groundOrigin=0.8},
+    {key="moss-pair", file="moss-pair", height=60, x=0,y=0,w=126,h=86, groundOrigin=0.82},
+    {key="oak-stump", file="oak-stump", height=79, x=0,y=0,w=120,h=55, groundOrigin=0.8},
+    {key="flower-cluster", file="flower-cluster", groundOrigin=.85, height=10, x=0,y=0,w=105,h=90},
     {
         key = "mushrooms",
         file = "red-golden-mushrooms",
-        autoCrop = true,
-        height = 38,
+        x=0,y=0,w=56,h=51,
+        height=51, groundOrigin=.82,
     },
     {
         key = "spirit-crystal",
         file = "red-violet-spirit-crystal",
         downloadFilename = "exec-e608bd44-304c-452b-b7eb-cf6202b32496.png",
-        height = 58,
+        height=76,
         hover = true,
     },
     {
         key = downKey,
         file = "mushroom-log-down-right",
-        height = 72, groundOrigin = 0.84, shadowAngle = tileAngle,
+        height=87, groundOrigin=.81, shadowAngle = tileAngle,
         atlasAngle = logRotation[downKey],
-        autoCrop = true, optional = true, edgeBoost = 0.94,
+        x=0,y=0,w=117,h=87, optional = true, edgeBoost = 0.94,
     },
     {
         key = upKey,
         file = "mushroom-log-up-right",
-        height = 72, groundOrigin = 0.84, shadowAngle = -tileAngle,
+        height=87, groundOrigin=.81, shadowAngle = -tileAngle,
         atlasAngle = logRotation[upKey],
-        autoCrop = true, optional = true, edgeBoost = 0.94,
+        x=0,y=0,w=117,h=87, optional = true, edgeBoost = 0.94,
     },
 }
 
@@ -254,43 +256,6 @@ function Props.sample(seed, x, y, tile, hash, terrain, tree)
     return sampleCrystal(seed, x, y, tile, hash, terrain, tree)
         or sampleLog(seed, x, y, tile, hash, terrain, tree)
         or sampleMushrooms(seed, x, y, tile, hash, terrain, tree)
-end
-
--- Candidate probabilities before spacing and visibility checks.
-local groundBloomChance = 0.018
-local raisedBloomChance = 0.00032
-local bloomSpacing = 13 -- exclusion radius in tiles, across chunk boundaries
-
--- Sample only the established landscape, never another bloom recursively.
-function Props.sampleBloom(seed, x, y, tile, hash, landscape)
-    if starterRoute(x,y) or tile.material ~= "grass" or tile.tree or tile.detail then return end
-    local chance = tile.height == 1 and groundBloomChance or raisedBloomChance
-    local rank = hash(seed,x,y,5101)
-    if rank >= chance * 2147483647 then return end
-
-    -- A shared world-space rank keeps blooms apart across chunk seams.
-    for dy = -bloomSpacing, bloomSpacing do
-        for dx = -bloomSpacing, bloomSpacing do
-            if dx*dx + dy*dy <= bloomSpacing*bloomSpacing then
-                local other = hash(seed,x+dx,y+dy,5101)
-                if other < rank or (other == rank and (dy < 0 or (dy == 0 and dx < 0))) then return end
-            end
-        end
-    end
-
-    local level = 0
-    for _, dir in ipairs(neighbors) do
-        local dx,dy = dir[1],dir[2]
-        local a = landscape(seed,x+dx,y+dy)
-        if a.detail then return end
-        -- A raised face or canopy closer to the camera can hide the flower.
-        if dx+dy > 0 and (a.height > tile.height or a.tree) then return end
-        if (dx == 0 or dy == 0) and a.height == tile.height
-            and a.material == "grass" and not a.tree then level = level + 1 end
-    end
-    if level < (tile.height == 1 and 2 or 3) then return end
-    return {key = "spirit-bloom", dx = hash(seed,x,y,5107)%19-9,
-        dy = hash(seed,x,y,5113)%7-3}
 end
 
 Props.starterRoute = starterRoute
