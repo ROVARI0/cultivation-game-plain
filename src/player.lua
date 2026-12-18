@@ -160,7 +160,7 @@ function Player.load(x, y, tile)
     Player.elevation = tile.height
     Player.x, Player.y = Projection.toWorld(x, y, Player.elevation)
 
-    Player.facing, Player.stride = "down", 0
+    Player.facing, Player.stride = "right", 0
     Float.reset(Player)
     Player.idleFacing, Player.idleTime = nil, 0
     Player.walking, Player.step = false, nil

@@ -31,10 +31,8 @@ local function makeTexture()
         local dx = (x % TEXTURE_SIZE + 0.5 - half) / half
         local dy = (y + 0.5 - half) / half
         local radius = math.sqrt(dx * dx + dy * dy)
-        local halo = 0.38 * math.max(0, 1 - radius)^2.15
-        local core = 0.89 * (1 - smoothstep(0.21, 0.37, radius))
         local highlight = 1 - smoothstep(0.10, 0.27, radius)
-        local alpha = halo + core * (1 - halo)
+        local alpha = radius < 0.32 and 1 or 0
         if x >= TEXTURE_SIZE then
             local white = 0.92 + 0.08 * highlight
             return white, white, white, alpha
@@ -42,7 +40,7 @@ local function makeTexture()
         return 1, 0.83 + 0.14 * highlight, 0.35 + 0.37 * highlight, alpha
     end)
     local image = g.newImage(data)
-    image:setFilter("linear", "linear")
+    image:setFilter("nearest", "nearest")
     data:release()
     return image
 end

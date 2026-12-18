@@ -16,7 +16,7 @@ local camera, renderer, chunks, state, animals, motes
 local streamBounds
 local message, messageTime = "", 0
 local showDebug = false
-local worldCanvas, worldResample
+local worldCanvas
 local MAX_MOVEMENT_STEP = 1 / 120
 -- Keep a 1424 x 800 world view at the reference aspect ratio.
 local function framing()
@@ -208,40 +208,6 @@ function Game.update(dt)
     messageTime = math.max(0, messageTime - dt)
 end
 
--- Reconstruct the pixel-aligned scene with a cubic filter. Pair adjacent
--- weights so hardware bilinear sampling does the work in four texture reads.
-local worldResampleSource = [[
-    extern vec2 canvasSize;
-
-    vec4 cubicWeights(float phase) {
-        float inverse = 1.0 - phase;
-        float square = phase * phase;
-        float cube = square * phase;
-        return vec4(inverse * inverse * inverse,
-            4.0 - 6.0 * square + 3.0 * cube,
-            1.0 + 3.0 * phase + 3.0 * square - 3.0 * cube,
-            cube) / 6.0;
-    }
-
-    vec4 effect(vec4 tint, Image scene, vec2 uv, vec2 screen) {
-        vec2 pixel = uv * canvasSize - 0.5;
-        vec2 base = floor(pixel);
-        vec4 x = cubicWeights(fract(pixel.x));
-        vec4 y = cubicWeights(fract(pixel.y));
-        vec2 low = vec2(x.x + x.y, y.x + y.y);
-        vec2 high = vec2(x.z + x.w, y.z + y.w);
-        vec2 a = (base - 0.5 + vec2(x.y, y.y) / low) / canvasSize;
-        vec2 b = (base + 1.5 + vec2(x.w, y.w) / high) / canvasSize;
-        return tint * (
-            Texel(scene, a) * low.x * low.y +
-            Texel(scene, vec2(b.x, a.y)) * high.x * low.y +
-            Texel(scene, vec2(a.x, b.y)) * low.x * high.y +
-            Texel(scene, b) * high.x * high.y
-        );
-    }
-]]
-
--- Keep the terrain raster aligned to world pixels as the camera moves.
 -- Fractional camera motion and zoom are applied to the world before drawing the player.
 local function beginWorld()
     local width, height = love.graphics.getDimensions()
@@ -254,9 +220,7 @@ local function beginWorld()
     if not worldCanvas or worldCanvas:getWidth() ~= canvasWidth
         or worldCanvas:getHeight() ~= canvasHeight then
         worldCanvas = love.graphics.newCanvas(canvasWidth, canvasHeight, {dpiscale = 1})
-        worldCanvas:setFilter("linear", "linear")
-        worldResample = worldResample or love.graphics.newShader(worldResampleSource)
-        worldResample:send("canvasSize", {canvasWidth, canvasHeight})
+        worldCanvas:setFilter("nearest", "nearest")
     end
 
     local previousCanvas = love.graphics.getCanvas()
@@ -283,7 +247,6 @@ function Game.draw()
     love.graphics.push("all")
     love.graphics.setBlendMode("alpha", "premultiplied")
     love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.setShader(worldResample)
     love.graphics.draw(worldCanvas, offsetX, offsetY, 0, camera.zoom)
     love.graphics.pop()
 

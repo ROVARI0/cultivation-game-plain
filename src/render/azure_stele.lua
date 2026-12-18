@@ -6,8 +6,8 @@ local path = "assets/terrains/stone-steles/azure/"
 
 local function fragment(side, duration, lift, drift, tilt, size)
     local image = g.newImage(path.."floating-stone-"..side..".png", {mipmaps=true})
-    image:setFilter("linear","linear")
-    image:setMipmapFilter("linear")
+    image:setFilter("nearest","nearest")
+    image:setMipmapFilter("nearest")
     local w,h = image:getDimensions()
     return {image=image, ox=w/2, oy=h/2, scale=size/h,
         speed=tau/duration, lift=lift, drift=drift, tilt=math.rad(tilt)}

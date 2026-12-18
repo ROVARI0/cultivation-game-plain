@@ -4,52 +4,6 @@ local SmallProps = require("src.world.small_props")
 local Assets = {}
 local root = "assets/terrains/"
 local detailDirectory = root .. "small elements/"
--- Run once per sprite while building the atlas. Average the source in
--- premultiplied space to keep transparent RGB out of the outlines.
-local detailFilter = [[
-    extern vec2 footprint;
-    extern bool trimHalo;
-    extern float sharpen;
-
-    // Only detailed sprites use the wider, load-time filter. Average a
-    // one-pixel footprint and restore contrast against a two-pixel neighborhood.
-    #ifdef WIDE_FILTER
-        const int samples = 16;
-        const int inset = 4;
-        const float span = 2.0;
-    #else
-        const int samples = 6;
-        const int inset = 1;
-        const float span = 1.0;
-    #endif
-
-    vec4 effect(vec4 tint, Image source, vec2 uv, vec2 screen) {
-        vec4 sum = vec4(0.0);
-        vec4 center = vec4(0.0);
-        for (int j = 0; j < samples; ++j) {
-            for (int i = 0; i < samples; ++i) {
-                vec2 offset = ((vec2(float(i), float(j)) + 0.5) / float(samples) - 0.5) * span;
-                vec4 c = Texel(source, uv + footprint * offset);
-                if (trimHalo) c.a = smoothstep(0.16, 0.58, c.a);
-                c.rgb *= c.a;
-                sum += c;
-                if (i >= inset && i < samples - inset && j >= inset && j < samples - inset)
-                    center += c;
-            }
-        }
-        vec4 average = sum / float(samples * samples);
-        float inner = float(samples - 2 * inset);
-        center /= inner * inner;
-        #ifdef WIDE_FILTER
-            vec4 sharp = center + sharpen * (center - average);
-        #else
-            vec4 sharp = average + sharpen * (center - average);
-        #endif
-        float alpha = clamp(sharp.a, 0.0, 1.0);
-        return vec4(clamp(sharp.rgb / max(alpha, 0.001), 0.0, 1.0), alpha);
-    }
-]]
-
 local function detailPath(spec)
     if spec.path then return root .. spec.path end
     local path = detailDirectory .. spec.file .. ".png"
@@ -126,44 +80,23 @@ function Assets.load()
         return love.graphics.newImage(root .. path .. ".png")
     end
 
-    local function add(path, originX, originY, heightHint)
-        local texture = image(path)
-        local width, height = texture:getDimensions()
-        local px, py = reserve(path, width, height, originX, originY, heightHint)
-        love.graphics.draw(texture, px, py)
-    end
-
+    -- Copy trees at native atlas resolution. Ground pivots are at the trunk.
     local function addTree(name)
         local path = "trees/tree-" .. name
         local texture = image(path)
-        local scale = 0.25
-        local breadth = name=="pine" and .267 or .274
-        -- Snap the shared root of the 416 × 608 sprites to atlas pixels.
-        -- Half-pixel origins can make nearest sampling switch rows during a pan.
-        local originX = math.floor(208 * breadth + 0.5)
-        local originY = math.floor(586 * scale + 0.5)
-        local width, height = texture:getDimensions()
-        local px, py = reserve(path, math.ceil(width * breadth), math.ceil(height * scale),
-            originX, originY)
-        texture:setFilter("linear", "linear")
-        love.graphics.draw(texture, px, py, 0, breadth, scale)
+        texture:setFilter("nearest","nearest")
+        local w,h = texture:getDimensions()
+        local px,py = reserve(path,w,h,w/2,h-3)
+        g.draw(texture,px,py)
         texture:release()
     end
-
-    -- Reuse the atlas detail filter at load time. Its center samples cover
-    -- one output pixel, with a wider neighborhood for gentle sharpening.
-    local wideFilter = love.graphics.newShader("#define WIDE_FILTER 1\n" .. detailFilter)
-    local budWidth, budHeight = 54, 32
-    wideFilter:send("footprint", {1 / budWidth, 1 / budHeight})
-    wideFilter:send("trimHalo", false)
-    wideFilter:send("sharpen", 0.32)
+    local budWidth,budHeight = 44,22
     local offsets = {{-5, 2}, {6, -2}, {2, 4}, {-4, -3}}
     local buds = {}
     for i = 1, #offsets do
         local path = detailDirectory .. ("grass-buds/grass-bud-%02d.png"):format(i)
         if not love.filesystem.getInfo(path, "file") then path = detailDirectory .. ("grass-bud-%02d.png"):format(i) end
         local sprite = love.graphics.newImage(path)
-        -- The shader handles coverage and alpha before averaging texels.
         sprite:setFilter("nearest", "nearest")
         buds[i] = sprite
     end
@@ -181,7 +114,6 @@ function Assets.load()
             local sprite = buds[layout]
             local w, h = sprite:getDimensions()
             g.push("all")
-            g.setShader(wideFilter)
             g.setBlendMode("alpha", "alphamultiply")
             g.draw(sprite, px + width/2 + dx, py + height/2 + dy,
                 0, budWidth/w, budHeight/h, w/2, h/2)
@@ -206,9 +138,6 @@ function Assets.load()
     for _, name in ipairs({"pine", "green", "gold", "red"}) do
         addTree(name)
     end
-    -- Filter each large source once during loading. The atlas and batch
-    -- keep the same pixel scale as the rest of the terrain.
-    local standardFilter = love.graphics.newShader(detailFilter)
     -- Reuse each source for its consecutive size variants during atlas creation.
     local previous
     for index, spec in ipairs(SmallProps.sprites) do
@@ -228,25 +157,17 @@ function Assets.load()
             texture = love.graphics.newImage(path)
         end
         if texture then
-            local filter = spec.edgeBoost and wideFilter or standardFilter
-            love.graphics.setShader(filter)
-            texture:setFilter("linear", "linear")
+            texture:setFilter("nearest", "nearest")
             local sourceWidth, sourceHeight = texture:getDimensions()
             local crop = love.graphics.newQuad(cropX, cropY, cropWidth, cropHeight,
                 sourceWidth, sourceHeight)
             local width = math.max(1, math.floor(cropWidth * spec.height / cropHeight + 0.5))
-            filter:send("footprint", {
-                cropWidth / (sourceWidth * width),
-                cropHeight / (sourceHeight * spec.height),
-            })
-            filter:send("trimHalo", spec.hover == true or spec.autoCrop == true)
-            filter:send("sharpen", spec.edgeBoost or (spec.hover and 0.75 or 0.45))
             local key = "detail/" .. spec.key
             local originY = spec.groundOrigin and math.floor(spec.height * spec.groundOrigin + 0.5)
                 or spec.height - (spec.hover and 1 or 2)
             local originX = math.floor(width / 2)
             local angle = spec.atlasAngle or 0
-            -- Rotate the high-resolution crop as it is filtered into the atlas.
+            -- Preserve the anchor when rotating a prop.
             -- Symmetric padding keeps the original ground pivot on a whole pixel.
             local padX, padY = 0, 0
             if angle ~= 0 then
@@ -272,8 +193,6 @@ function Assets.load()
         end
     end
     love.graphics.setShader()
-    standardFilter:release()
-    wideFilter:release()
     local px, py = reserve("detail/contact", 32, 10, 16, 5)
     love.graphics.setColor(0.12, 0.16, 0.06, 0.24)
     love.graphics.ellipse("fill", px + 16, py + 5, 15, 4, 24)

@@ -2,42 +2,37 @@ local Config = require("src.world.config")
 local Props = {}
 
 local tileAngle = math.atan(Config.tileHeight / Config.tileWidth)
--- The PNGs already contain most of the tilt. Correct only the difference
--- between their trunk axes and the projected ground directions.
 local downKey, upKey = "mushroom-log-down-right", "mushroom-log-up-right"
-local logRotation = {
-    [downKey] = tileAngle - math.rad(21),
-    [upKey] = math.rad(21.5) - tileAngle,
-}
+local logRotation = {[downKey]=0,[upKey]=0}
 
 -- Scale each sprite to its intended in-world height when building the atlas.
 Props.sprites = {
-    {key = "spirit-bloom", file = "spirit-bloom-clean", height = 48,
+    {key = "spirit-bloom", file = "spirit-bloom-clean", height = 54,
         autoCrop = true, edgeBoost = 0.78, groundOrigin = 0.98},
     {
         key = "mushrooms",
         file = "red-golden-mushrooms",
-        x = 8, y = 9, w = 558, h = 470,
-        height = 36,
+        autoCrop = true,
+        height = 38,
     },
     {
         key = "spirit-crystal",
         file = "red-violet-spirit-crystal",
         downloadFilename = "exec-e608bd44-304c-452b-b7eb-cf6202b32496.png",
-        height = 54,
+        height = 58,
         hover = true,
     },
     {
         key = downKey,
         file = "mushroom-log-down-right",
-        height = 58, groundOrigin = 0.81, shadowAngle = tileAngle,
+        height = 72, groundOrigin = 0.84, shadowAngle = tileAngle,
         atlasAngle = logRotation[downKey],
         autoCrop = true, optional = true, edgeBoost = 0.94,
     },
     {
         key = upKey,
         file = "mushroom-log-up-right",
-        height = 58, groundOrigin = 0.80, shadowAngle = -tileAngle,
+        height = 72, groundOrigin = 0.84, shadowAngle = -tileAngle,
         atlasAngle = logRotation[upKey],
         autoCrop = true, optional = true, edgeBoost = 0.94,
     },

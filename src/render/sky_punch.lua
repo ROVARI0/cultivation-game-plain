@@ -30,7 +30,7 @@ local hands=require("src.combat.attacks.sky_punch.hands")
 local function load(path)
     if not textures[path] then
         local im=g.newImage("assets/attack/sky_punch/"..path)
-        im:setFilter("linear","linear")
+        if path:match("^motion/") then im:setFilter("linear","linear") else im:setFilter("nearest","nearest") end
         textures[path]=im
     end
     return textures[path]

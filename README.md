@@ -1,18 +1,7 @@
-# Sunlit Meadow
+# Project 4 — Pixel Meadow
 
-Extract the entire project4 folder. With LÖVE 11.5 installed, drag project4 onto love.exe or run `love .` inside project4. This is a complete source project. The LÖVE runtime is separate.
+Extract the archive and open the project4 folder containing main.lua with LÖVE 11.5. From the parent directory, run `love project4`. The engine is installed separately.
 
-The default 1280 × 720 window is the preview framing. The opening clearing is fixed, with seeded groves continuing beyond it. The map uses flat grass everywhere. The original terrain art is included for future use.
+Use WASD or the arrow keys to move. Press Space to float or land. Right-click to use Sky Punch. F5 saves and F6 returns to the starting meadow.
 
-- WASD or arrow keys walk in eight directions. Release to idle.
-- Tap Space to float. Use the same keys to glide or release them to hover in place. Tap Space again to land and resume walking.
-- Floating keeps normal terrain collisions. Sky Punch and returning to spawn end floating. Jump is unbound.
-- Right mouse button performs Sky Punch
-- F1 toggles controls and diagnostics
-- F5 saves
-- F6 returns to the opening clearing
-- Escape exits
-
-The meadow uses version 15 save slots and leaves older worlds intact. Position and seed are saved on exit.
-
-For automated checks on Linux or macOS run `sh tests/run.sh` with love on PATH. Set LOVE_BIN to the full executable path if needed.
+The opening grove follows the reference layout. The world beyond it still generates procedurally. The active map uses grass. Sand, water and cliff tiles are included for future use. The original character and attack motion sprites are unchanged.

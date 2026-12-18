@@ -48,7 +48,7 @@ local source = [[
         vec2 tile = uv * 2.0 - 1.0;
         vec2 grid = vec2(tile.y + tile.x, tile.y - tile.x);
         if (any(lessThan(grid, vec2(-1.0))) || any(greaterThanEqual(grid, vec2(1.0)))) discard;
-        vec2 d = tile * halfTile - root;
+        vec2 d = floor((tile * halfTile - root) / 2.0) * 2.0 + 1.0;
         float side = dot(d, lateralAxis);
         float height = dot(d, heightAxis) - lift;
         if (abs(side) > 46.0 || height > 83.0 || height < -14.0) discard;
@@ -67,7 +67,7 @@ local source = [[
         vec2 sourceUV = footUV + vec2(side, -height) * units;
         float coverage = silhouette(strip, sourceUV, units * radius);
         float opacity = mix(0.84, 0.37, altitude) * (1.0 - 0.06 * distanceFade);
-        float projected = coverage * opacity;
+        float projected = step(0.35, coverage) * opacity;
         float alpha = projected + contact * (1.0 - projected);
         return vec4(tint.rgb, tint.a * alpha);
     }
@@ -144,7 +144,7 @@ function Shadow:draw(cell, player, squash, alpha)
     self.shader:send("root", self.root)
     self.shader:send("gap", math.max(0, (player.elevation - cell.z) * rise + (player.punchClearance or 0) + (player.floatLift or 0)))
     g.setShader(self.shader)
-    g.setColor(0.035, 0.33, 0.13, alpha)
+    g.setColor(0.025, 0.36, 0.23, alpha)
     g.draw(self.clip.image, cell.sx - hw, cell.sy + squash - hh, 0, self.scaleX, self.scaleY)
 end
 

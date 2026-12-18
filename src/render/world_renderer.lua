@@ -53,14 +53,12 @@ local function buildTreeMasks(atlas, sprites)
     return masks
 end
 
--- A one-pixel transparent border lets the tips fade across pixel boundaries.
--- Drawing into this canvas with alpha blending premultiplies the edge colors
--- before linear filtering. The terrain atlas keeps its nearest filter.
+-- Keep a transparent guard around moving pixel sprites.
 local function makeDetailTexture(atlas, sprite)
     if not sprite then return end
     local _, _, width, height = sprite.quad:getViewport()
     local texture = g.newCanvas(width + 2, height + 2, {dpiscale = 1})
-    texture:setFilter("linear", "linear")
+    texture:setFilter("nearest", "nearest")
     g.push("all")
     g.origin()
     g.setCanvas(texture)
@@ -90,12 +88,7 @@ function Renderer.new()
 
 
     return setmetatable({
-        grassLight=g.newShader([[
-            vec4 effect(vec4 color,Image atlas,vec2 uv,vec2 pixel) {
-                vec4 c=Texel(atlas,uv);
-                return vec4(c.rgb*vec3(1.015,1.031,1.045),c.a);
-            }
-        ]]),
+
         sun=Sun.new(), playerShadow=PlayerShadow.new(-1.38,.49,.74,.52),
         ground=g.newSpriteBatch(atlas,4096,"dynamic"),
         animalShadows={},
@@ -159,7 +152,7 @@ end
 
 local function hasBuds(x, y)
     local rank = budRank(x, y)
-    if rank >= 0.14 then return false end
+    if rank >= 0.105 then return false end
     for dx = -1, 1 do
         for dy = -1, 1 do
             if (dx ~= 0 or dy ~= 0) and budRank(x + dx, y + dy) <= rank then
@@ -199,7 +192,7 @@ function Renderer:prepare(chunks, left, top, right, bottom)
                 local rank=budRank(x+41,y+87)
                 if plain and hasBuds(x,y) then
                     name=name.."-buds-"..(1+math.floor(rank*4))
-                elseif plain and rank<.033 then
+                elseif plain and rank<.036 then
                     name=("land/grass-%02d"):format(2+math.floor(budRank(y,x)*8))
                 end
                 self.ground:add(self.sprites[name].quad,sx-hw,sy-hh)
@@ -434,7 +427,7 @@ function Renderer:draw(p)
     g.setColor(1,1,1,1)
     g.setBlendMode("alpha")
 
-    g.setShader(self.grassLight)
+
     g.draw(self.ground)
     g.setShader()
     for _,c in ipairs(self.hoverCells) do

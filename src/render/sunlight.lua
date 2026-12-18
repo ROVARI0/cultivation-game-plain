@@ -3,43 +3,24 @@
 local g=love.graphics
 local Sun={}
 Sun.__index=Sun
-local foliage=[[
-    float hash(vec2 p) {
-        vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
-        q+=dot(q,q.yzx+33.33);
-        return fract((q.x+q.y)*q.z);
-    }
-    vec4 effect(vec4 tint,Image tex,vec2 uv,vec2 px) {
-        vec2 p=uv*vec2(175.,126.);
-        p+=vec2(2.3*sin(p.y*.64),1.5*sin(p.x*.67));
-        vec2 a=floor(p/vec2(5.,3.6));
-        vec2 b=floor(p/vec2(2.7,1.65));
-        vec2 d=vec2(hash(a),hash(a+18.))-.5;
-        d+=.44*(vec2(hash(b),hash(b+37.))-.5);
-        vec2 v=uv+d*vec2(.152,.16);
-        float m=Texel(tex,v).r;
-        float crown=1.-smoothstep(.05,.52,length(uv-vec2(.52,.47)));
-        float alpha=smoothstep(.22,.63,m)*(.735+.105*m+.147*crown);
-        return vec4(alpha);
-    }
-]]
 local silhouette=[[
     vec4 effect(vec4 tint, Image tex, vec2 uv, vec2 pixel) {
-        return vec4(Texel(tex,uv).a*.80);
+        return vec4(Texel(tex,uv).a*.94);
     }
 ]]
 local shade=[[
     vec4 effect(vec4 tint, Image layer, vec2 uv, vec2 px) {
         float k=Texel(layer,uv).r;
-        return vec4(.042,.345,.145,k);
+        return vec4(.094,.44,.3,k);
     }
 ]]
 function Sun.new()
     local masks={}
     for _,name in ipairs({"pine","gold","green","red"}) do
         masks[name]=g.newImage("assets/terrains/shadows/"..name.."-canopy.png")
+        masks[name]:setFilter("nearest","nearest")
     end
-    return setmetatable({masks=masks,leaves=g.newShader(foliage),
+    return setmetatable({masks=masks,
         silhouette=g.newShader(silhouette),shade=g.newShader(shade)},Sun)
 end
 
@@ -53,12 +34,12 @@ function Sun:draw(renderer)
     g.setCanvas(self.layer)
     g.clear(0,0,0,0)
     g.setBlendMode("lighten","premultiplied")
-    g.setShader(self.leaves)
+    g.setShader()
     for _,c in ipairs(renderer.trees) do
         local x,y=c.sx,c.sy
         if x>l-100 and x<l+w+190 and y>t-110 and y<t+h+80 then
-            local pine=c.tile.tree=="pine"
-            g.draw(self.masks[c.tile.tree],x-26,y+14,0,pine and .46 or .51,.201,208,260,-.14)
+            
+            g.draw(self.masks[c.tile.tree],x-34,y+20,0,3,3,38,21)
         end
     end
     g.setShader(self.silhouette)
