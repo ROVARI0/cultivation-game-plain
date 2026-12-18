@@ -1,6 +1,3 @@
-local Projection = require("src.world.projection")
-local Config = require("src.world.config")
-
 local Terrain = {}
 Terrain.edges = {
     {x = 0, y = -1, bit = 1, name = "n"},
@@ -16,22 +13,12 @@ local function reachableHeight(from, to)
     return change >= -MAX_DROP and change <= MAX_ASCENT
 end
 
-function Terrain.shore(chunks, x, y)
-    local mask, bank = 0, "grass"
-    for _, edge in ipairs(edges) do
-        local neighbor = chunks:get(x + edge.x, y + edge.y)
-        if neighbor and neighbor.material ~= "water" then
-            mask = mask + edge.bit
-            if neighbor.material == "sand" then bank = "sand" end
-        end
-    end
-    return mask, bank
-end
-
 function Terrain.walkable(tile)
     if not tile or tile.material == "water" or tile.tree then return false end
     local detail = tile.detail
     if not detail then return true end
+    -- These stones use the solid prop shadow but do not block movement.
+    if detail.key == "moss-rocks" or detail.key == "moss-pair" then return true end
     return not detail.solid and not detail.stele and detail.key ~= "mushroom-log-down-right"
         and detail.key ~= "mushroom-log-up-right"
 end
@@ -113,31 +100,6 @@ end
 local radius = 0.12
 local epsilon = 0.000001
 
--- Carry the takeoff offset through a keyboard jump. Only pull the
--- feet inward if their footprint would overlap an unsafe neighbor.
-function Terrain.jumpLanding(chunks, tx, ty, offsetX, offsetY, height)
-    local limit = 0.5 - radius
-    local function clear(x, y)
-        local tile = chunks:get(x, y)
-        return Terrain.walkable(tile) and tile.height == height
-    end
-
-    local sideX = offsetX < 0 and -1 or 1
-    local sideY = offsetY < 0 and -1 or 1
-    if math.abs(offsetX) > limit and not clear(tx + sideX, ty) then
-        offsetX = sideX * limit
-    end
-    if math.abs(offsetY) > limit and not clear(tx, ty + sideY) then
-        offsetY = sideY * limit
-    end
-    if math.abs(offsetX) > limit and math.abs(offsetY) > limit
-        and not clear(tx + sideX, ty + sideY) then
-        offsetX = sideX * limit
-        offsetY = sideY * limit
-    end
-    return tx + offsetX, ty + offsetY
-end
-
 local function slideAxis(chunks, along, across, delta, height, swap)
     if delta == 0 then return along end
     local direction = delta > 0 and 1 or -1
@@ -176,29 +138,6 @@ function Terrain.walk(chunks, x, y, height, dx, dy)
         ledge = ledge or hitX or hitY
     end
     return x, y, ledge
-end
-
-function Terrain.pick(chunks, wx, wy)
-    local baseX, baseY = Projection.toTile(wx, wy, 0)
-    local cx, cy = math.floor(baseX + 0.5), math.floor(baseY + 0.5)
-    local heightShift = Config.elevationStep / Config.tileHeight
-    local reach = math.ceil((Config.maxElevation + 1) * heightShift)
-    local bestX, bestY, best
-    for y = cy - 1, cy + reach do
-        for x = cx - 1, cx + reach do
-            local tile = chunks:get(x, y)
-            if tile then
-                local sampleX, sampleY = Projection.toTile(wx, wy, tile.height)
-                if math.abs(sampleX - x) <= 0.5 and math.abs(sampleY - y) <= 0.5 then
-                    if not best or x + y > bestX + bestY
-                        or (x + y == bestX + bestY and x > bestX) then
-                        bestX, bestY, best = x, y, tile
-                    end
-                end
-            end
-        end
-    end
-    return bestX, bestY, best
 end
 
 return Terrain

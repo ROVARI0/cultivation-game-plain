@@ -6,7 +6,7 @@ local Shadow = {}
 Shadow.__index = Shadow
 
 -- Project the current pose onto a common ground plane. Each tile draws its
--- own part at its real elevation, including the landing tile's compression.
+-- own part at its real elevation.
 local source = [[
     extern vec2 halfTile;
     extern vec2 root;
@@ -16,7 +16,6 @@ local source = [[
     extern vec2 lateralAxis;
     extern vec2 heightAxis;
     extern float gap;
-    extern float lift;
 
     float mask(Image strip, vec2 uv) {
         if (any(lessThan(uv, bounds.xy)) || any(greaterThan(uv, bounds.zw))) return 0.0;
@@ -50,7 +49,7 @@ local source = [[
         if (any(lessThan(grid, vec2(-1.0))) || any(greaterThanEqual(grid, vec2(1.0)))) discard;
         vec2 d = tile * halfTile - root;
         float side = dot(d, lateralAxis);
-        float height = dot(d, heightAxis) - lift;
+        float height = dot(d, heightAxis);
         if (abs(side) > 46.0 || height > 83.0 || height < -14.0) discard;
 
         // Keep the weight under the soles independent of stride and facing.
@@ -100,22 +99,10 @@ end
 
 function Shadow:prepare(player, nearby, changes, drawn)
     self:setPose(player.animationFrame())
-    local step = player.step
-    local lift = 0
-    if player.punchClearance then
-        lift = 30 * (1 - math.exp(-player.punchClearance / 34))
-    elseif step and step.jumping then
-        -- Drift continuously, even when a jump crosses a tile boundary.
-        local t = step.elapsed / step.duration
-        local baseline = step.startZ + (step.endZ - step.startZ) * t
-        local clearance = math.max(0, player.elevation - baseline) * rise
-        lift = 30 * (1 - math.exp(-clearance / 34))
-    end
-    self.shader:send("lift", lift + (player.floatLift or 0))
 
     -- Cull in grid coordinates. The projected silhouette is much narrower
     -- along one tile axis than its screen-aligned bounding rectangle.
-    local center = lift + 34.5
+    local center = 34.5
     local dx, dy = self.dx / hw, self.dy / hh
     local wx, wy = self.width / hw, self.tilt / hh
     local cx = player.gridX + (dy + dx) * center / 2
@@ -142,7 +129,7 @@ function Shadow:draw(cell, player, squash, alpha)
     self.root[1] = player.x - cell.sx
     self.root[2] = (player.gridX + player.gridY - cell.x - cell.y) * hh
     self.shader:send("root", self.root)
-    self.shader:send("gap", math.max(0, (player.elevation - cell.z) * rise + (player.punchClearance or 0) + (player.floatLift or 0)))
+    self.shader:send("gap", math.max(0, (player.elevation - cell.z) * rise))
     g.setShader(self.shader)
     g.setColor(0.047, 0.375, 0.318, alpha)
     g.draw(self.clip.image, cell.sx - hw, cell.sy + squash - hh, 0, self.scaleX, self.scaleY)

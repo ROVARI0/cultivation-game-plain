@@ -91,13 +91,12 @@ function Renderer.new()
 
         sun=Sun.new(), playerShadow=PlayerShadow.new(-1.54,.49,.74,.52),
         ground=ground, groundTiles=groundTiles,
-        animalShadows={},
         azure = sprites["detail/stele-azure-front-center"] and Azure.new(),
         crystalTexture = makeDetailTexture(atlas, sprites["detail/spirit-crystal"]),
         atlas = atlas, sprites = sprites, batch = g.newSpriteBatch(atlas, 16000, "dynamic"),
         actor = actor, front = front, composite = composite,
         silhouettes={}, treeMasks=buildTreeMasks(atlas,sprites), treeFades={},
-        active={}, nearby={}, landingTiles={},
+        active={}, nearby={},
     },Renderer)
 end
 function Renderer:add(name, cell)
@@ -107,14 +106,14 @@ end
 
 -- Keep the contact shadow out of the foreground mask. Only the sprite
 -- itself can cover the player's feet.
-local function positionDetail(renderer, cell, offset)
+local function positionDetail(renderer, cell)
     local detail = cell.tile.detail
     local sprite = renderer.sprites["detail/" .. detail.key]
     local shadow = renderer.sprites[cell.contactKey]
     -- Rotation padding belongs to the atlas only, not the contact shadow.
     local width = sprite.contactWidth or select(3, sprite.quad:getViewport())
     local x = cell.sx + detail.dx
-    local y = cell.sy + detail.dy + offset
+    local y = cell.sy + detail.dy
     local batch = renderer.batch
     if cell.hoverLift then
         batch:set(cell.contact, shadow.quad, x, y, 0,
@@ -208,8 +207,7 @@ function Renderer:prepare(chunks, left, top, right, bottom)
                 if tile.detail.stele then c.fadeSprite = self.sprites["detail/" .. tile.detail.key] end
             end
             c.detailDepth = row + tile.detail.dy / hh
-            local landingTile = self.landingTiles[c.id]
-            positionDetail(self, c, landingTile and landingTile.offset or 0)
+            positionDetail(self, c)
         end
 
     end
@@ -256,9 +254,6 @@ function Renderer:bodyPoints(p)
     return frames[frame]
 end
 
--- Flat ground stays in place during impact. Combat handles its own shake.
-function Renderer:pressLandingTile() end
-function Renderer:updateLandingTiles() end
 local function treeOverlapsCharacter(cell, sprite, mask, points, x, y)
     local left = cell.sx - sprite.originX * sprite.scale
     local top = cell.sy - sprite.originY * sprite.scale
@@ -288,7 +283,7 @@ function Renderer:updateTreeVisibility(p, depth, points, dt)
         state.covering = false
     end
 
-    local footY = p.y - p.floatLift + (self.playerSquash or 0)
+    local footY = p.y
     for _, cell in ipairs(self.nearby) do
         local sprite = cell.treeSprite or cell.fadeSprite
         local mask = sprite and self.treeMasks[sprite]
@@ -360,22 +355,6 @@ local function drawCrystal(renderer, cell)
 end
 
 
-function Renderer:queueAnimals(active)
-    self.animalShadows=active
-end
--- Draw once at display resolution, above trees and actors but below the HUD.
-function Renderer:drawAirborne(active, camera)
-    if #active == 0 then return end
-    g.push("all")
-    g.setColor(1, 1, 1, 1)
-    g.setBlendMode("alpha", "premultiplied")
-    camera:attach()
-    for _, animal in ipairs(active) do
-        animal.species:drawBody(animal)
-    end
-    camera:detach()
-    g.pop()
-end
 
 function Renderer:draw(p)
     local now = love.timer.getTime()
@@ -397,9 +376,6 @@ function Renderer:draw(p)
     for _,c in ipairs(self.changes) do self.playerShadow:draw(c,p,0,1) end
     g.setShader()
     g.setColor(1,1,1,1)
-    for _,a in ipairs(self.animalShadows) do
-        a.species:drawShadow(a,self.atlas,self.sprites["detail/hover-shadow"])
-    end
     local first=1
     for _,moving in ipairs(self.hoverCells) do
         self:range(first,moving.contact-first+1)
@@ -422,7 +398,7 @@ local function drawLayer(self, p, draw, body, left, top, zoom, x, y, dx, dy)
     g.origin()
     g.translate(dx, dy)
     g.scale(zoom)
-    g.translate(-left, -top + (self.playerSquash or 0))
+    g.translate(-left, -top)
     draw()
 
     g.origin()

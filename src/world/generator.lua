@@ -228,9 +228,19 @@ local function keepLog(seed,x,y)
     return true
 end
 
+-- Keep 34.2% of existing stump candidates to target 1.2 stumps per
+-- surviving log, counting both orientations after screen spacing.
+local STUMP_KEEP = 0.342
+
 function Generator.sample(seed,x,y)
     local t=sampleBase(seed,x,y)
     local key=propKey(t)
+    if key=="oak-stump" then
+        if not t.ox and hash(seed,x,y,1913) >= STUMP_KEEP * 2147483647 then
+            t.detail=nil
+        end
+        return t
+    end
     if key=="spirit-crystal" then
         if not t.ox and not keepCrystal(seed,x,y) then t.detail=nil end
         return t

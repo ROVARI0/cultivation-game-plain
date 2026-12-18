@@ -1,7 +1,6 @@
 local Input = {}
 
 local actionsByKey = {
-    space = "toggleFloat",
     f1 = "toggleDebug",
     f5 = "save",
     escape = "quit",

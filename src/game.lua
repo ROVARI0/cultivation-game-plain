@@ -4,15 +4,13 @@ local Chunks = require("src.world.chunks")
 local Projection = require("src.world.projection")
 local Terrain = require("src.world.terrain")
 local Camera = require("src.camera")
-local AnimalManager = require("src.animals.animal_manager")
 local Renderer = require("src.render.world_renderer")
 local AmbientMotes = require("src.render.ambient_motes")
 local Player = require("src.player")
 local Save = require("src.save")
 
 local Game = {}
-local aimStatus = "Right-click open ground"
-local camera, renderer, chunks, state, animals, motes
+local camera, renderer, chunks, state, motes
 local streamBounds
 local message, messageTime = "", 0
 local showDebug = false
@@ -24,7 +22,6 @@ local function framing()
     return math.max(.56, math.min(1.16,w/1424,h/800))
 end
 
-local Combat = require("src.combat.attack_manager")
 
 local function stream()
     local width, height = love.graphics.getDimensions()
@@ -53,11 +50,6 @@ local function stream()
     return left, top, right, bottom
 end
 
-local function prepareWorld(dt, left, top, right, bottom)
-    renderer:prepare(chunks, left, top, right, bottom)
-    animals:update(dt, camera, chunks)
-    renderer:queueAnimals(animals.active)
-end
 
 local function notify(text)
     message, messageTime = text, 2
@@ -107,8 +99,6 @@ local function findSavedTile()
 end
 
 function Game.load()
-    Combat.reset(Player)
-    Combat.load()
     love.graphics.setBackgroundColor(0.16, 0.23, 0.20)
     state = Save.load()
     chunks = Chunks.new(state.seed)
@@ -120,7 +110,6 @@ function Game.load()
 
     Player.facing = "right"
     camera = Camera.new(Player.x, Player.y, framing())
-    animals = AnimalManager.new(state.seed)
     renderer = Renderer.new()
     motes = AmbientMotes.new(state.seed)
 
@@ -135,7 +124,7 @@ function Game.load()
 
     streamBounds = nil
     stream()
-    prepareWorld(0, left, top, right, bottom)
+    renderer:prepare(chunks, left, top, right, bottom)
 
 end
 
@@ -143,7 +132,7 @@ local function drive()
     if Player.dead then return 0, 0 end
     local dx, dy = Input.moveDirection()
     if dx ~= 0 or dy ~= 0 then
-        Player.move(chunks, dx, dy, false, love.keyboard.isDown("lshift", "rshift"))
+        Player.move(chunks, dx, dy, love.keyboard.isDown("lshift", "rshift"))
         return dx, dy
     end
 
@@ -152,37 +141,15 @@ local function drive()
 end
 
 local function updateMovement(step)
-    if Combat.active then
-        Player.update(step)
-        Combat.update(step, Player, chunks, camera, renderer)
-        return step, 0, 0, false
-    end
     local dx, dy = drive()
-    local startedMotion = Player.step
-    -- Spend any time left after landing on the next input.
-    if startedMotion then
-        step = math.min(step, startedMotion.duration - startedMotion.elapsed)
-    end
     local touchingLedge = Player.update(step)
     if touchingLedge and messageTime <= 0 then
         notify("Ledge ahead. Find a way around.")
     end
-    local landedUpward = startedMotion and startedMotion.jumping
-        and startedMotion.endZ > startedMotion.startZ and not Player.step
-    if landedUpward then
-        renderer:pressLandingTile(Player.tileX, Player.tileY)
-    end
-    local lookX, lookY = Projection.toWorld(dx, dy, 0)
 
-    local motion = Player.step
-    local cameraY = Player.y
-    if motion and motion.jumping then
-        local progress = motion.elapsed / motion.duration
-        local height = motion.startZ + (motion.endZ - motion.startZ) * progress
-        cameraY = select(2, Projection.toWorld(Player.gridX, Player.gridY, height))
-    end
-    camera:update(step, Player.x, cameraY, lookX, lookY)
-    return step, dx, dy, landedUpward
+    local lookX, lookY = Projection.toWorld(dx, dy, 0)
+    camera:update(step, Player.x, Player.y, lookX, lookY)
+    return step, dx, dy
 end
 
 function Game.update(dt)
@@ -190,19 +157,16 @@ function Game.update(dt)
     -- Bound catch-up work after a stall. Render and stream once per frame.
     local step = math.min(dt, 0.10)
     local remaining = step
-    local dx, dy, landedUpward
+    local dx, dy
     repeat
-        local used, landed
-        used, dx, dy, landed = updateMovement(math.min(remaining, MAX_MOVEMENT_STEP))
-        landedUpward = landedUpward or landed
+        local used
+        used, dx, dy = updateMovement(math.min(remaining, MAX_MOVEMENT_STEP))
         remaining = remaining - used
     until remaining < 1e-9
-    local moving = Player.walking or Player.step ~= nil
-    renderer:updateLandingTiles(Player, step, moving and not landedUpward)
 
     local left, top, right, bottom = stream()
     chunks:generate(24, 0.0018)
-    prepareWorld(step, left, top, right, bottom)
+    renderer:prepare(chunks, left, top, right, bottom)
     renderer:updateVisibility(chunks, Player, dx, dy, step)
     motes:update(dt)
 
@@ -236,9 +200,6 @@ local function beginWorld()
 end
 
 function Game.draw()
-    local cx, cy = camera.x, camera.y
-    local sx, sy = Combat.shake()
-    camera.x, camera.y = cx + sx, cy + sy
     local previousCanvas, offsetX, offsetY = beginWorld()
     renderer:draw(Player)
 
@@ -251,14 +212,12 @@ function Game.draw()
     love.graphics.draw(worldCanvas, offsetX, offsetY, 0, camera.zoom)
     love.graphics.pop()
 
-    if Combat.active then Combat.draw(Combat.active,Player,camera,renderer) else renderer:drawPlayer(Player, camera) end
-    renderer:drawAirborne(animals.active, camera)
+    renderer:drawPlayer(Player, camera)
     motes:draw(camera, Player)
-    camera.x, camera.y = cx, cy
 
     love.graphics.setColor(0.09, 0.13, 0.10, 0.86)
     if showDebug then
-    local controls = "WASD / Arrows   Space Float/Land   RMB Sky Punch   F5 Save   F1 Debug"
+    local controls = "WASD / Arrows   Shift Run   F5 Save   F1 Debug"
     love.graphics.rectangle("fill", 12, 12, love.graphics.getFont():getWidth(controls) + 18, 28, 4, 4)
     love.graphics.setColor(0.96, 0.95, 0.86, 1)
     love.graphics.print(controls, 21, 18)
@@ -271,34 +230,13 @@ function Game.draw()
 
     if showDebug then
         love.graphics.setColor(0, 0, 0, 0.78)
-        love.graphics.rectangle("fill", 12, 68, 610, 69, 4, 4)
+        love.graphics.rectangle("fill", 12, 68, 610, 49, 4, 4)
         love.graphics.setColor(1,1,1,1)
-        love.graphics.print(aimStatus, 21, 94)
-        love.graphics.printf("Source " .. love.filesystem.getSource(),21,114,590)
+        love.graphics.printf("Source " .. love.filesystem.getSource(),21,94,590)
         love.graphics.print(("Seed %d   Tile %d, %d   Height %.1f   Chunks %d   Queued %d   FPS %d"):format(
             state.seed, Player.tileX, Player.tileY, Player.elevation, chunks.count,
             #chunks.requests, love.timer.getFPS()
         ), 21, 73)
-    end
-end
-
--- main.lua forwards mouse presses here. Movement is keyboard-only.
-function Game.mousepressed(x, y, button)
-    if Player.dead then return end
-    if button == 2 and camera then
-        local started = Combat.start(Player,chunks,camera,x,y)
-        if started then
-            local a = Combat.active
-            aimStatus = ("Click %.0f, %.0f   Target tile %d, %d   Travel %+.0f, %+.0f px"):format(
-                x, y, a.target.tx, a.target.ty,
-                (a.target.x-a.x)*camera.zoom, (a.target.y-a.y)*camera.zoom)
-        elseif started == false then
-            aimStatus = "Blocked destination"
-            notify("No safe landing along this line.")
-        else
-            aimStatus = "Already jumping or attacking"
-        end
-        return
     end
 end
 
@@ -307,7 +245,6 @@ function Game.save()
 end
 
 local function returnToSpawn()
-    Combat.reset(Player)
     local x, y = Config.spawnX, Config.spawnY
     local size = Config.chunkSize
     chunks:prioritize(math.floor(x / size), math.floor(y / size),
@@ -321,13 +258,12 @@ local function returnToSpawn()
     streamBounds = nil
     local left, top, right, bottom = stream()
     while chunks:hasRequest() do chunks:generate(size, 0.02) end
-    prepareWorld(0, left, top, right, bottom)
+    renderer:prepare(chunks, left, top, right, bottom)
     notify("Returned to spawn.")
 end
 
 -- Hook for a future health system. F7 previews it in debug mode.
 function Game.die()
-    if Combat.active then return false end
     return Player.die()
 end
 
@@ -335,11 +271,6 @@ function Game.keypressed(key)
     if showDebug and key == "f7" then return Game.die() end
     if key == "f6" then return returnToSpawn() end
     local action = Input.actionForKey(key)
-    if action == "toggleFloat" then
-        if Player.dead or Combat.active or (Player.step and Player.step.jumping) then return end
-        Player.floatEnabled = not Player.floatEnabled
-        return
-    end
     if action == "toggleDebug" then showDebug = not showDebug end
     if action == "save" then notify(Game.save() and "World saved." or "Save failed.") end
     if action == "quit" then love.event.quit() end

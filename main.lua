@@ -30,10 +30,6 @@ function love.keypressed(key, scancode, isrepeat)
     if not isrepeat then Game.keypressed(key) end
 end
 
-function love.mousepressed(x, y, button)
-    Game.mousepressed(x, y, button)
-end
-
 function love.quit()
     Game.save()
 end
