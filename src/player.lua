@@ -11,20 +11,13 @@ local JUMP_ARC = 0.58
 local LEDGE_CLEARANCE = 0.16
 local CLIFF_TIME = 0.32
 
-local WALK_FRAME_COUNT = 15
-local FRAME_TRAVEL = 104 / WALK_FRAME_COUNT
+local RUN_SPEED = 208
+local STRIDE_LENGTH = 104
 local Float = require("src.levitation")
-local IDLE_FRAME_COUNT = 15
-local JUMP_FRAME_COUNT = 15
-local JUMP_APEX_FRAME = 10
 local LANDING_HOLD = 0.055
--- One breath every 1.5 seconds. The five visible faces blink on alternate
--- breaths for one exposure (100 ms). Rear views use every pose every cycle.
 local IDLE_LOOP_TIME = 1.5
-local BLINK_FRAME = 11
-local BLINK_CYCLE = 2 * IDLE_LOOP_TIME
+local DEATH_FPS = 10
 
-local IDLE_FOOT_Y = 243
 local FRAME_SIZE = 256
 local SPRITE_SCALE = 0.29
 Player.spriteScale = SPRITE_SCALE
@@ -68,29 +61,28 @@ local SHARPEN_SOURCE = [[
     }
 ]]
 
+-- Direction, planted foot center and baseline for the new 256px cells.
 local directions = {
-    up = {"north", 128, 246},
-    down = {"south", 128, 244},
-    left = {"west", 127, 243},
-    right = {"east", 129, 243},
-    ["top-left"] = {"north-west", 137, 242},
-    ["top-right"] = {"north-east", 119, 242},
-    ["bottom-left"] = {"south-west", 128, 243},
-    ["bottom-right"] = {"south-east", 128, 242},
+    up = {"north", 128, 248},
+    down = {"south", 128, 248},
+    left = {"west", 119, 248},
+    right = {"east", 137, 248},
+    ["top-left"] = {"north-west", 123, 247},
+    ["top-right"] = {"north-east", 133, 247},
+    ["bottom-left"] = {"south-west", 122, 248},
+    ["bottom-right"] = {"south-east", 134, 248},
 }
 
-local function loadClip(kind, pose, frameCount, footY)
+local function loadClip(kind, pose)
     local path = CHARACTER_DIR .. kind .. "/" .. kind .. "-" .. pose[1] .. ".png"
     local image = love.graphics.newImage(path)
     image:setFilter("linear", "linear")
 
     local width, height = image:getDimensions()
-    assert(
-        width == FRAME_SIZE * frameCount and height == FRAME_SIZE,
-        ("Expected a %d x %d strip: %s"):format(
-            FRAME_SIZE * frameCount, FRAME_SIZE, path
-        )
-    )
+    assert(height == FRAME_SIZE and width % FRAME_SIZE == 0,
+        ("Expected one row of 256px cells, got %dx%d in %s"):format(width, height, path))
+    local frameCount = width / FRAME_SIZE
+    local centered = kind == "run" or kind == "death"
 
     local frames = {}
     for index = 0, frameCount - 1 do
@@ -105,8 +97,8 @@ local function loadClip(kind, pose, frameCount, footY)
         image = image,
         path = path,
         frames = frames,
-        footX = pose[2],
-        footY = footY,
+        footX = centered and 128 or pose[2],
+        footY = centered and 248 or pose[3],
         scale = SPRITE_SCALE,
     }
 end
@@ -128,31 +120,20 @@ end
 -- Keep texture and clip identities stable across respawns. The renderer
 -- uses each clip as the key for its cached silhouette samples.
 local function loadAnimations()
-    if Player.jumpClips then return end
+    if Player.idleClips then return end
     sharpenShader = love.graphics.newShader(SHARPEN_SOURCE)
-    Player.walkClips = {}
-    Player.floatClips, Player.idleClips, Player.jumpClips = {}, {}, {}
-
-    for direction, pose in pairs(directions) do
-        Player.walkClips[direction] = loadClip("walk", pose, WALK_FRAME_COUNT, pose[3])
-        local clips = {}
-        for _, kind in ipairs({"rise","glide","land"}) do
-            clips[kind] = loadClip(kind, pose, 8, IDLE_FOOT_Y)
+    for _, kind in ipairs({"idle", "walk", "run", "death"}) do
+        local bank = {}
+        for direction, pose in pairs(directions) do
+            bank[direction] = loadClip(kind, pose)
         end
-        Player.floatClips[direction] = clips
-
-        local idle = loadClip("idle", pose, IDLE_FRAME_COUNT, IDLE_FOOT_Y)
-        idle.hasBlink = pose[1]:sub(1, 5) ~= "north"
-        Player.idleClips[direction] = idle
-
-        -- Jump strips start in the idle pose. Keep a fixed pivot throughout
-        -- the sequence so the physics arc supplies the vertical motion.
-        Player.jumpClips[direction] = loadClip("jump", pose, JUMP_FRAME_COUNT, IDLE_FOOT_Y)
+        Player[kind .. "Clips"] = bank
     end
 end
 
 function Player.load(x, y, tile)
     loadAnimations()
+    Player.dead, Player.deathTime, Player.running = false, 0, false
     Player.landingTime = 0
 
     Player.tileX, Player.tileY = x, y
@@ -297,11 +278,12 @@ local function startMotion(chunks, x, y, tx, ty, jumping, keyboardJump)
 end
 
 function Player.startStep(chunks, tx, ty, jumping)
-    if Player.step then return false end
+    if Player.dead or Player.step then return false end
     return startMotion(chunks, Player.tileX, Player.tileY, tx, ty, jumping)
 end
 
 function Player.stopWalk()
+    Player.running = false
     Player.walkSpeed = 0
     Player.keyboard = nil
     if Player.step and Player.step.jumping then return end
@@ -311,7 +293,16 @@ function Player.stopWalk()
     Player.walking = false
 end
 
-function Player.move(chunks, dx, dy, jumping)
+function Player.die()
+    if Player.dead or (Player.step and Player.step.jumping) then return false end
+    Player.stopWalk()
+    Float.reset(Player)
+    Player.dead, Player.deathTime = true, 0
+    return true
+end
+
+function Player.move(chunks, dx, dy, jumping, running)
+    if Player.dead then return false end
     if Player.step and Player.step.jumping then return false end
     if Player.step then Player.stopWalk() end
     local x, y = Player.tileX, Player.tileY
@@ -324,7 +315,7 @@ function Player.move(chunks, dx, dy, jumping)
     if dx == 0 and dy == 0 then return false end
     local vx, vy = Projection.toWorld(dx, dy, 0)
     local scale = 1 / math.sqrt(vx * vx + vy * vy)
-    Player.keyboard = {chunks = chunks, vx = dx * scale, vy = dy * scale}
+    Player.keyboard = {chunks = chunks, vx = dx * scale, vy = dy * scale, running = running}
     Player.facing = facing(vx, vy)
     return true
 end
@@ -332,10 +323,13 @@ end
 local function walk(input, dt)
     -- Integrate the acceleration ramp, including frames that reach top speed.
     local speed = Player.walkSpeed
+    Player.running = input.running == true and not Player.floatEnabled and not Player.floatClip
+    local target = Player.running and RUN_SPEED or WALK_SPEED
     local acceleration = WALK_SPEED / ACCEL_TIME
-    local ramp = math.min(dt, (WALK_SPEED - speed) / acceleration)
-    local travel = (speed + 0.5 * acceleration * ramp) * ramp + WALK_SPEED * (dt - ramp)
-    Player.walkSpeed = math.min(WALK_SPEED, speed + acceleration * ramp)
+    local ramp = math.min(dt, math.abs(target - speed) / acceleration)
+    local change = acceleration * ramp
+    Player.walkSpeed = math.max(speed - change, math.min(target, speed + change))
+    local travel = (speed + Player.walkSpeed) * 0.5 * ramp + target * (dt - ramp)
     local x, y, ledge = Terrain.walk(input.chunks, Player.gridX, Player.gridY,
         Player.elevation, input.vx * travel, input.vy * travel)
     local dx, dy = Projection.toWorld(x - Player.gridX, y - Player.gridY, 0)
@@ -346,7 +340,7 @@ local function walk(input, dt)
         Player.x, Player.y = Projection.toWorld(x, y, Player.elevation)
         Player.landingTime = 0
         Player.walking = true
-        Player.stride = (Player.stride + distance / FRAME_TRAVEL) % WALK_FRAME_COUNT
+        Player.stride = (Player.stride + distance / STRIDE_LENGTH) % 1
         Player.idleFacing, Player.idleTime = nil, 0
     end
     return ledge
@@ -365,9 +359,7 @@ local function updateMotion(dt)
 
     if not step then
         if Player.idleFacing == Player.facing then
-            local clip = Player.idleClips[Player.facing]
-            local duration = clip.hasBlink and BLINK_CYCLE or IDLE_LOOP_TIME
-            Player.idleTime = (Player.idleTime + dt) % duration
+            Player.idleTime = (Player.idleTime + dt) % IDLE_LOOP_TIME
         else
             Player.idleFacing, Player.idleTime = Player.facing, 0
         end
@@ -380,7 +372,7 @@ local function updateMotion(dt)
     local fraction = elapsed / step.duration
     if Player.walking then
         local travel = (elapsed - step.elapsed) / step.duration * step.length
-        Player.stride = (Player.stride + travel / FRAME_TRAVEL) % WALK_FRAME_COUNT
+        Player.stride = (Player.stride + travel / STRIDE_LENGTH) % 1
     end
     step.elapsed = elapsed
 
@@ -415,6 +407,10 @@ local function updateMotion(dt)
 end
 
 function Player.update(dt)
+    if Player.dead then
+        Player.deathTime = math.min(Player.deathTime + dt, #Player.deathClips[Player.facing].frames / DEATH_FPS)
+        return
+    end
     local ledge = updateMotion(dt)
     local step = Player.step
     if step and step.jumping then
@@ -428,53 +424,27 @@ function Player.update(dt)
     return ledge
 end
 
--- Use the same motion clock for drawing and visibility. The seven source
--- poses sit at 1, 3, 5, 8, 10, 12, 15. This strip plays once per jump.
-local function jumpFrame(step)
-    local t = step.elapsed / step.duration
-    -- Corner climbs include a linear height change in the parabolic arc.
-    local peak = step.peakTime or (0.5 + (step.endZ - step.startZ) / (8 * JUMP_ARC))
-    -- On early drops, allow time for the arm swing before the falling pose.
-    local lift = math.max(0.42, math.min(0.72, peak))
-    if t < lift then
-        return 1 + math.floor((t / lift) * (JUMP_APEX_FRAME - 1))
-    end
-    local descent = (t - lift) / (1 - lift)
-    local count = JUMP_FRAME_COUNT - JUMP_APEX_FRAME + 1
-    return math.min(JUMP_FRAME_COUNT, JUMP_APEX_FRAME + math.floor(descent * count))
-end
-
+-- Drawing, shadows and occlusion must sample the same physical sheet.
 function Player.animationFrame()
-    local step = Player.step
-    if step and step.jumping then
-        return Player.jumpClips[Player.facing], jumpFrame(step)
+    local direction = Player.facing
+    if Player.dead then
+        local clip = Player.deathClips[direction]
+        return clip, math.min(#clip.frames, 1 + math.floor(Player.deathTime * DEATH_FPS))
     end
 
+    -- The new character has no airborne art. Keep the physics and lift.
+    local idle = Player.idleClips[direction]
+    if Player.step and Player.step.jumping then return idle, 1 end
     if Player.floatClip then
-        return Player.floatClips[Player.facing][Player.floatClip], Player.floatFrame
+        local phase = Player.floatClip == "glide" and Player.floatPhase or 0
+        return idle, 1 + math.floor(phase * #idle.frames)
     end
-
-    if step or Player.walking then
-        return Player.walkClips[Player.facing], math.floor(Player.stride) + 1
+    if Player.step or Player.walking then
+        local clip = (Player.running and Player.runClips or Player.walkClips)[direction]
+        return clip, 1 + math.floor(Player.stride * #clip.frames)
     end
-
-    -- Hold the contact pose only at rest. Walking or jumping can resume
-    -- immediately, even on the landing update.
-    if Player.landingTime > 0 then
-        return Player.jumpClips[Player.facing], JUMP_FRAME_COUNT
-    end
-
-    local clip = Player.idleClips[Player.facing]
-    local time = Player.idleTime
-
-    local phase = (time % IDLE_LOOP_TIME) / IDLE_LOOP_TIME
-    -- Distribute the open poses evenly so skipping the blink never freezes
-    -- the character for a second exposure or changes the breathing rate.
-    local skipBlink = clip.hasBlink and time < IDLE_LOOP_TIME
-    local count = skipBlink and IDLE_FRAME_COUNT - 1 or IDLE_FRAME_COUNT
-    local frame = math.min(count, math.floor(phase * count) + 1)
-    if skipBlink and frame >= BLINK_FRAME then frame = frame + 1 end
-    return clip, frame
+    if Player.landingTime > 0 then return idle, 1 end
+    return idle, 1 + math.floor(Player.idleTime / IDLE_LOOP_TIME * #idle.frames)
 end
 
 function Player.drawShadow()
@@ -496,9 +466,10 @@ end
 -- Attack artwork uses the walking sprite's native pixel density.
 -- The uploaded frames already contain the facing and body lean.
 function Player.attackTransform(groundY)
-    local clip = Player.idleClips[Player.facing]
+    -- The separate sky-punch sheets retain their original pivots.
+    local pivot = Player.facing == "right" and 129 or Player.facing == "left" and 127 or 128
     return love.math.newTransform(Player.x, groundY, 0,
-        SPRITE_SCALE, SPRITE_SCALE, clip.footX, IDLE_FOOT_Y)
+        SPRITE_SCALE, SPRITE_SCALE, pivot, 243)
 end
 
 function Player.drawAttackPose(image, quad, transform)

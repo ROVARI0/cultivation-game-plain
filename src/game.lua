@@ -140,9 +140,10 @@ function Game.load()
 end
 
 local function drive()
+    if Player.dead then return 0, 0 end
     local dx, dy = Input.moveDirection()
     if dx ~= 0 or dy ~= 0 then
-        Player.move(chunks, dx, dy, false)
+        Player.move(chunks, dx, dy, false, love.keyboard.isDown("lshift", "rshift"))
         return dx, dy
     end
 
@@ -283,6 +284,7 @@ end
 
 -- main.lua forwards mouse presses here. Movement is keyboard-only.
 function Game.mousepressed(x, y, button)
+    if Player.dead then return end
     if button == 2 and camera then
         local started = Combat.start(Player,chunks,camera,x,y)
         if started then
@@ -323,11 +325,18 @@ local function returnToSpawn()
     notify("Returned to spawn.")
 end
 
+-- Hook for a future health system. F7 previews it in debug mode.
+function Game.die()
+    if Combat.active then return false end
+    return Player.die()
+end
+
 function Game.keypressed(key)
+    if showDebug and key == "f7" then return Game.die() end
     if key == "f6" then return returnToSpawn() end
     local action = Input.actionForKey(key)
     if action == "toggleFloat" then
-        if Combat.active or (Player.step and Player.step.jumping) then return end
+        if Player.dead or Combat.active or (Player.step and Player.step.jumping) then return end
         Player.floatEnabled = not Player.floatEnabled
         return
     end
