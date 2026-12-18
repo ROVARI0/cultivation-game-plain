@@ -7,15 +7,16 @@ local logRotation = {[downKey]=0,[upKey]=0}
 
 -- Scale each sprite to its intended in-world height when building the atlas.
 Props.sprites = {
-    {key="moss-rocks", file="moss-rocks", height=43, x=0,y=0,w=137,h=99, groundOrigin=0.8},
-    {key="moss-pair", file="moss-pair", height=34, x=0,y=0,w=126,h=86, groundOrigin=0.82},
+    -- Use the same atlas dimensions for both stone variants.
+    {key="moss-rocks", file="moss-rocks", width=54, height=38, x=0,y=0,w=137,h=99, groundOrigin=0.8},
+    {key="moss-pair", file="moss-pair", width=54, height=38, x=0,y=0,w=126,h=86, groundOrigin=0.82},
     {key="oak-stump", file="oak-stump", height=40, x=0,y=0,w=120,h=79, groundOrigin=0.8},
     {key="flower-cluster", file="flower-cluster", groundOrigin=.85, height=33, x=0,y=0,w=105,h=90},
     {
         key = "mushrooms",
         file = "red-golden-mushrooms",
         x=0,y=0,w=56,h=51,
-        height=51, groundOrigin=.82,
+        height=41, groundOrigin=.82,
     },
     {
         key = "spirit-crystal",

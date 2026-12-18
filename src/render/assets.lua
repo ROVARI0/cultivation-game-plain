@@ -136,7 +136,7 @@ function Assets.load()
             local sourceWidth, sourceHeight = texture:getDimensions()
             local crop = love.graphics.newQuad(cropX, cropY, cropWidth, cropHeight,
                 sourceWidth, sourceHeight)
-            local width = math.max(1, math.floor(cropWidth * spec.height / cropHeight + 0.5))
+            local width = spec.width or math.max(1, math.floor(cropWidth * spec.height / cropHeight + 0.5))
             local key = "detail/" .. spec.key
             local originY = spec.groundOrigin and math.floor(spec.height * spec.groundOrigin + 0.5)
                 or spec.height - (spec.hover and 1 or 2)

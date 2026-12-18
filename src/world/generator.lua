@@ -80,7 +80,7 @@ local function woods(seed,x,y)
         +.27*love.math.noise(y*.147,a+x*.147)
 end
 -- Local minima cross chunk boundaries without depending on loading order.
-function Generator.sample(seed,x,y)
+local function sampleBase(seed,x,y)
     -- These 256 diamonds form one seamless 16 by 16 field in map coordinates.
     -- Preserve adjacency across chunks, even at negative coordinates.
     local t={height=1,material="grass",variant=1+(x%16)+16*(y%16)}
@@ -117,5 +117,40 @@ function Generator.sample(seed,x,y)
     end
     if key then return decorate(t,key,phase) end
     return meadow(t,seed,x,y)
+end
+
+-- Only resolve close pairs. Keep isolated sites and the opening grove intact.
+-- Minimum center-to-center distance in grid tiles, separately for each type.
+local minSpacing = {mushrooms=3, ["spirit-crystal"]=5}
+local function propKey(t)
+    return t.detail and t.detail.key
+end
+
+function Generator.sample(seed,x,y)
+    local t=sampleBase(seed,x,y)
+    local key=propKey(t)
+    local spacing=minSpacing[key]
+    if not spacing or t.ox then return t end
+
+    local radius=spacing-1
+    local priority=hash(seed,x,y,1559)
+    for dx=-radius,radius do
+        for dy=-radius,radius do
+            local dist=dx*dx+dy*dy
+            if dist>0 and dist<spacing*spacing then
+                local neighbor=sampleBase(seed,x+dx,y+dy)
+                local other=propKey(neighbor)
+                if other==key then
+                    local rank=hash(seed,x+dx,y+dy,1559)
+                    if neighbor.ox or rank<priority or
+                        (rank==priority and (dx<0 or (dx==0 and dy<0))) then
+                        t.detail=nil
+                        return t
+                    end
+                end
+            end
+        end
+    end
+    return t
 end
 return Generator
