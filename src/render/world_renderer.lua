@@ -1,6 +1,5 @@
 local PlayerShadow = require("src.render.player_shadow")
 local Azure = require("src.render.azure_stele")
-local Bloom = require("src.render.spirit_bloom")
 local Assets = require("src.render.assets")
 local Sun=require("src.render.sunlight")
 local Projection = require("src.world.projection")
@@ -73,6 +72,7 @@ end
 
 function Renderer.new()
     local atlas, sprites = Assets.load()
+    local ground, groundTiles = Assets.ground()
     -- Place the broad part of the roots on the tile center, keeping whole pixels.
     for name, sprite in pairs(sprites) do
         if name:sub(1, #"trees/tree-") == "trees/tree-" then
@@ -89,12 +89,10 @@ function Renderer.new()
 
     return setmetatable({
 
-        sun=Sun.new(), playerShadow=PlayerShadow.new(-1.38,.49,.74,.52),
-        ground=g.newSpriteBatch(atlas,4096,"dynamic"),
+        sun=Sun.new(), playerShadow=PlayerShadow.new(-1.54,.49,.74,.52),
+        ground=ground, groundTiles=groundTiles,
         animalShadows={},
         azure = sprites["detail/stele-azure-front-center"] and Azure.new(),
-        blooms = Bloom.new(makeDetailTexture(atlas, sprites["detail/spirit-bloom"]),
-            sprites["detail/spirit-bloom"]),
         crystalTexture = makeDetailTexture(atlas, sprites["detail/spirit-crystal"]),
         atlas = atlas, sprites = sprites, batch = g.newSpriteBatch(atlas, 16000, "dynamic"),
         actor = actor, front = front, composite = composite,
@@ -126,43 +124,24 @@ local function positionDetail(renderer, cell, offset)
         return
     end
     local angle = sprite.shadowAngle
-    if detail.key == "spirit-bloom" then
-        -- Align the contact ellipse with the slightly off-centre cut stem.
-        batch:set(cell.contact, shadow.quad, x, y + 1, 0, 0.54, 0.60, shadow.originX, shadow.originY)
-        cell.bloomX = x - renderer.blooms.ox
-        cell.bloomY = y - renderer.blooms.oy
-        return
-    end
     if sprite.stele then
         batch:set(cell.contact, shadow.quad, x + 2, y + 3, 0, width / 27, width / 40, shadow.originX, shadow.originY)
         batch:set(cell.prop, sprite.quad, x, y, 0, 1, 1, sprite.originX, sprite.originY)
         return
     end
-    batch:set(cell.contact, shadow.quad, x + 2, y + 1, angle or 0,
-        width / 32, angle and 1.45 or 0.75, shadow.originX, shadow.originY)
+    if detail.plant or detail.solid or detail.key=="mushrooms" or angle then
+        -- Sunlight already supplies the grass contact patch.
+        batch:set(cell.contact, shadow.quad, x, y, 0, 0, 0)
+    else
+        batch:set(cell.contact, shadow.quad, x + 2, y + 1, angle or 0,
+        width / 32, 0.75, shadow.originX, shadow.originY)
+    end
     batch:set(cell.prop, sprite.quad, x, y, 0, 1, 1,
         sprite.originX, sprite.originY)
 end
 
 -- A local minimum keeps neighboring tiles clear, including across chunk
 -- boundaries. World coordinates keep placement independent of camera order.
-local function budRank(x, y)
-    return (math.sin(x * 71.23 + y * 139.517 + 17.4) * 43758.5453) % 1
-end
-
-local function hasBuds(x, y)
-    local rank = budRank(x, y)
-    if rank >= 0.105 then return false end
-    for dx = -1, 1 do
-        for dy = -1, 1 do
-            if (dx ~= 0 or dy ~= 0) and budRank(x + dx, y + dy) <= rank then
-                return false
-            end
-        end
-    end
-    return true
-end
-
 function Renderer:prepare(chunks, left, top, right, bottom)
     if self.revision == chunks.revision and self.left == left and self.right == right
         and self.top == top and self.bottom == bottom then return end
@@ -188,14 +167,7 @@ function Renderer:prepare(chunks, left, top, right, bottom)
                 local c={x=x,y=y,z=z,sx=sx,sy=sy,tile=tile,id=x..","..y}
                 cells[#cells+1],self.cells[c.id]=c,c
                 local plain=not tile.tree and not tile.detail
-                local name="land/grass-01"
-                local rank=budRank(x+41,y+87)
-                if plain and hasBuds(x,y) then
-                    name=name.."-buds-"..(1+math.floor(rank*4))
-                elseif plain and rank<.036 then
-                    name=("land/grass-%02d"):format(2+math.floor(budRank(y,x)*8))
-                end
-                self.ground:add(self.sprites[name].quad,sx-hw,sy-hh)
+                self.ground:add(self.groundTiles[tile.variant or 1],sx-hw,sy-hh)
                 if not plain then
                     local o={x=x,y=y,z=z,sx=sx+(tile.ox or 0),sy=sy+(tile.oy or 0),tile=tile,id=c.id}
                     objects[#objects+1]=o
@@ -225,16 +197,13 @@ function Renderer:prepare(chunks, left, top, right, bottom)
             if tile.detail.azure then
                 c.azurePhase = ((x*0.381966+y*0.717+(chunks.seed or 0)*0.011)%1)*math.pi*2
                 self.hoverCells[#self.hoverCells+1] = c
-            elseif tile.detail.key == "spirit-bloom" then
-                c.bloomPhase = ((x*0.618034 + y*0.414214 + (chunks.seed or 0)*0.0137)%1)*2*math.pi
-                self.hoverCells[#self.hoverCells + 1] = c
             elseif tile.detail.hoverPhase then
                 c.contactKey = "detail/hover-shadow"
                 c.hoverLift = crystalHoverHeight
                 self.hoverCells[#self.hoverCells + 1] = c
             end
             c.contact = self:add(c.contactKey, c)
-            if not c.hoverLift and not c.bloomPhase then
+            if not c.hoverLift then
                 c.prop = self:add("detail/" .. tile.detail.key, c)
                 if tile.detail.stele then c.fadeSprite = self.sprites["detail/" .. tile.detail.key] end
             end
@@ -408,21 +377,10 @@ function Renderer:drawAirborne(active, camera)
     g.pop()
 end
 
--- Skip culled flowers before splitting the terrain batch.
-local function nextMoving(self,index)
-    local c = self.hoverCells[index]
-    while c and c.bloomPhase and not self.blooms:prepare(c) do
-        index = index+1
-        c = self.hoverCells[index]
-    end
-    return c,index
-end
-
 function Renderer:draw(p)
     local now = love.timer.getTime()
     if self.azure then self.azure.time = now end
     local cycle = now / crystalBobPeriod
-    if self.blooms then self.blooms:beginFrame(now) end
     g.push("all")
     g.setColor(1,1,1,1)
     g.setBlendMode("alpha")
@@ -443,14 +401,11 @@ function Renderer:draw(p)
         a.species:drawShadow(a,self.atlas,self.sprites["detail/hover-shadow"])
     end
     local first=1
-    local moving,index=nextMoving(self,1)
-    while moving do
+    for _,moving in ipairs(self.hoverCells) do
         self:range(first,moving.contact-first+1)
         first=moving.contact+1
         if moving.azurePhase then self.azure:draw(self,moving,false)
-        elseif moving.bloomPhase then self.blooms:draw(moving)
         else drawCrystal(self,moving) end
-        moving,index=nextMoving(self,index+1)
     end
     self:range(first,self.batch:getCount()+1-first)
     self.batch:setDrawRange()
@@ -475,9 +430,7 @@ local function drawLayer(self, p, draw, body, left, top, zoom, x, y, dx, dy)
     g.setCanvas(self.front)
     g.clear(0,0,0,0)
     for _,c in ipairs(self.nearby) do
-        if c.bloomPhase and c.detailDepth > p.gridX + p.gridY + bias then
-            self.blooms:draw(c)
-        elseif c.hoverLift and c.detailDepth > p.gridX + p.gridY + bias then
+        if c.hoverLift and c.detailDepth > p.gridX + p.gridY + bias then
             drawCrystal(self, c)
         elseif c.prop and (c.detailDepth or c.x+c.y) > p.gridX+p.gridY+bias then
             if c.azurePhase then self.azure:draw(self,c,true) end

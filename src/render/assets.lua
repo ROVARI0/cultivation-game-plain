@@ -51,6 +51,21 @@ local function alphaBounds(data)
     return left, top, right - left + 1, bottom - top + 1
 end
 
+-- A dedicated sheet lets the terrain batch use all 256 ground diamonds
+-- without enlarging the object atlas or its CPU-side opacity masks.
+function Assets.ground()
+    local texture = love.graphics.newImage(root .. "land/meadow.png")
+    texture:setFilter("nearest","nearest")
+    local w,h = Config.tileWidth,Config.tileHeight
+    local tw,th = texture:getDimensions()
+    assert(tw == w*16 and th == h*16, "Unexpected meadow sheet size")
+    local quads = {}
+    for i=0,255 do
+        quads[i+1] = love.graphics.newQuad((i%16)*w,math.floor(i/16)*h,w,h,tw,th)
+    end
+    return love.graphics.newSpriteBatch(texture,4096,"dynamic"),quads
+end
+
 function Assets.load()
     local g=love.graphics
     local atlasWidth, atlasHeight = 1024, 1024
@@ -90,51 +105,11 @@ function Assets.load()
         g.draw(texture,px,py)
         texture:release()
     end
-    local budWidth,budHeight = 44,22
-    local offsets = {{-5, 2}, {6, -2}, {2, 4}, {-4, -3}}
-    local buds = {}
-    for i = 1, #offsets do
-        local path = detailDirectory .. ("grass-buds/grass-bud-%02d.png"):format(i)
-        if not love.filesystem.getInfo(path, "file") then path = detailDirectory .. ("grass-bud-%02d.png"):format(i) end
-        local sprite = love.graphics.newImage(path)
-        sprite:setFilter("nearest", "nearest")
-        buds[i] = sprite
-    end
-
-    local function addGround(material, variant, layout)
-        local name = ("land/%s-%02d"):format(material, variant)
-        local texture = image(name)
-        if layout then name = name .. "-buds-" .. layout end
-        local width, height = texture:getDimensions()
-        local function paint(px, py)
-            local g = love.graphics
-            g.draw(texture, px, py)
-            if not layout then return end
-            local dx, dy = unpack(offsets[layout])
-            local sprite = buds[layout]
-            local w, h = sprite:getDimensions()
-            g.push("all")
-            g.setBlendMode("alpha", "alphamultiply")
-            g.draw(sprite, px + width/2 + dx, py + height/2 + dy,
-                0, budWidth/w, budHeight/h, w/2, h/2)
-            g.pop()
-        end
-        local px, py = reserve(name, width, height)
-        paint(px, py)
-
-        texture:release()
-    end
-
     g.push("all")
     g.setCanvas(atlas)
     g.clear(0,0,0,0)
     g.setBlendMode("replace")
     g.setColor(1,1,1,1)
-    for i=1,9 do addGround("grass",i) end
-    for i,sprite in ipairs(buds) do
-        addGround("grass",1,i)
-        sprite:release()
-    end
     for _, name in ipairs({"pine", "green", "gold", "red"}) do
         addTree(name)
     end

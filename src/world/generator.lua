@@ -33,13 +33,13 @@ end
 -- Author the opening grove in reference pixels. Snap each root to the
 -- nearest walk grid cell so that collision, depth and the trunk agree.
 local start={}
-local function place(key,points,optionalSalt)
+local function place(key,points)
     for _,v in ipairs(points) do
         local u,w=(v[1]-594)/46.72,(v[2]-336)/23.36
         local x,y=math.floor((w+u)/2+.5),math.floor((w-u)/2+.5)
         local id=x..","..y
         assert(not start[id],id.." duplicate "..key)
-        start[id]={key=key,optionalSalt=optionalSalt,ox=math.floor((u-x+y)*56+.5),oy=math.floor((w-x-y)*28+.5)}
+        start[id]={key=key,ox=math.floor((u-x+y)*56+.5),oy=math.floor((w-x-y)*28+.5)}
     end
 end
 place("gold",{{157,49},{481,236},{1078,238},{61,574},{976,586}})
@@ -47,16 +47,12 @@ place("green",{{45,80},{230,57},{323,119},{473,196},{469,41},{360,54},{1159,102}
 place("red",{{51,172},{268,105},{414,119},{1023,190},{1045,666},{1218,521}})
 place("pine",{{103,96},{329,254},{420,254},{961,121},{1150,209},{54,672},{152,674},{247,700}})
 place("mushroom-log-down-right",{{664,86},{907,550}})
--- Each group had five starting sites. Two permanent sites and one
--- seed-dependent site give an average of 2.5 per world.
-place("mushrooms",{{464,279},{963,633}})
-place("mushrooms",{{109,565}},951)
+place("mushrooms",{{16,230},{464,279},{961,211},{109,565},{963,633}})
 place("moss-rocks",{{166,378},{764,600}})
 place("moss-pair",{{803,167}})
 place("oak-stump",{{293,441}})
 place("spirit-crystal",{{569,555}})
-place("flower-cluster",{{328,626},{869,278}})
-place("flower-cluster",{{599,143}},952)
+place("flower-cluster",{{328,626},{869,278},{599,143},{863,59},{1074,56}})
 
 local function rare(seed,x,y,salt,radius,odds)
     local rank=hash(seed,x,y,salt)
@@ -69,7 +65,7 @@ local function rare(seed,x,y,salt,radius,odds)
     return true
 end
 local function meadow(t,seed,x,y)
-    if rare(seed,x,y,819,3,.013) and hash(seed,x,y,953)%2==1 then
+    if rare(seed,x,y,819,3,.013) then
         local key="flower-cluster"
         t.ox=hash(seed,x,y,821)%31-15
         t.oy=hash(seed,x,y,822)%15-7
@@ -92,7 +88,6 @@ function Generator.sample(seed,x,y)
     local a=start[i..","..j]
     local phase=hash(seed,x,y,551)/2147483647
     if a then
-        if a.optionalSalt and hash(seed,x,y,a.optionalSalt)%2==0 then return t end
         t.ox,t.oy=a.ox,a.oy
         return decorate(t,a.key,phase)
     end
@@ -113,8 +108,6 @@ function Generator.sample(seed,x,y)
         if hash(seed,x,y,947) % 100 < 15 then return t end
         key=species<50 and "mushroom-log-down-right" or "mushroom-log-up-right"
     elseif strength>.43 and rare(seed,x,y,541,2,.044) then
-        -- Reject half the eligible sites after spacing, without rerolling other props.
-        if hash(seed,x,y,954)%2==0 then return t end
         key="mushrooms"
     elseif strength<.54 and rare(seed,x,y,571,4,.018) then
         key="spirit-crystal"

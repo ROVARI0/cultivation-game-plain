@@ -32,7 +32,7 @@ function Terrain.walkable(tile)
     if not tile or tile.material == "water" or tile.tree then return false end
     local detail = tile.detail
     if not detail then return true end
-    return not detail.stele and detail.key ~= "mushroom-log-down-right"
+    return not detail.solid and not detail.stele and detail.key ~= "mushroom-log-down-right"
         and detail.key ~= "mushroom-log-up-right"
 end
 

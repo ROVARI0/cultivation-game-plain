@@ -7,10 +7,10 @@ local logRotation = {[downKey]=0,[upKey]=0}
 
 -- Scale each sprite to its intended in-world height when building the atlas.
 Props.sprites = {
-    {key="moss-rocks", file="moss-rocks", height=69, x=0,y=0,w=137,h=99, groundOrigin=0.8},
-    {key="moss-pair", file="moss-pair", height=60, x=0,y=0,w=126,h=86, groundOrigin=0.82},
-    {key="oak-stump", file="oak-stump", height=79, x=0,y=0,w=120,h=55, groundOrigin=0.8},
-    {key="flower-cluster", file="flower-cluster", groundOrigin=.85, height=10, x=0,y=0,w=105,h=90},
+    {key="moss-rocks", file="moss-rocks", height=43, x=0,y=0,w=137,h=99, groundOrigin=0.8},
+    {key="moss-pair", file="moss-pair", height=34, x=0,y=0,w=126,h=86, groundOrigin=0.82},
+    {key="oak-stump", file="oak-stump", height=40, x=0,y=0,w=120,h=79, groundOrigin=0.8},
+    {key="flower-cluster", file="flower-cluster", groundOrigin=.85, height=33, x=0,y=0,w=105,h=90},
     {
         key = "mushrooms",
         file = "red-golden-mushrooms",
@@ -21,20 +21,20 @@ Props.sprites = {
         key = "spirit-crystal",
         file = "red-violet-spirit-crystal",
         downloadFilename = "exec-e608bd44-304c-452b-b7eb-cf6202b32496.png",
-        height=76,
+        height=65,
         hover = true,
     },
     {
         key = downKey,
         file = "mushroom-log-down-right",
-        height=87, groundOrigin=.81, shadowAngle = tileAngle,
+        height=70, groundOrigin=.81, shadowAngle = tileAngle,
         atlasAngle = logRotation[downKey],
         x=0,y=0,w=117,h=87, optional = true, edgeBoost = 0.94,
     },
     {
         key = upKey,
         file = "mushroom-log-up-right",
-        height=87, groundOrigin=.81, shadowAngle = -tileAngle,
+        height=70, groundOrigin=.81, shadowAngle = -tileAngle,
         atlasAngle = logRotation[upKey],
         x=0,y=0,w=117,h=87, optional = true, edgeBoost = 0.94,
     },

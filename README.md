@@ -1,7 +1,9 @@
-# Project 4 — Pixel Meadow
+# Project 4 — Sunlit Meadow v4
 
-Extract the archive and open the project4 folder containing main.lua with LÖVE 11.5. From the parent directory, run `love project4`. The engine is installed separately.
+Extract the ZIP and open the project4 folder containing main.lua with LÖVE 11.5. From its parent directory run `love project4`. The engine is installed separately.
 
-Use WASD or the arrow keys to move. Press Space to float or land. Right-click to use Sky Punch. F5 saves and F6 returns to the starting meadow.
+Use WASD or the arrow keys to move, Space to float or land, and right-click for Sky Punch. F5 saves. F6 returns to the starting clearing.
 
-The opening grove follows the reference layout. The world beyond it still generates procedurally. The active map uses grass. Sand, water and cliff tiles are included for future use. The original character and attack motion sprites are unchanged.
+The meadow uses a single ground sheet at assets/terrains/land/meadow.png. Its 16 by 16 grid holds 256 adjoining 112 by 56 diamonds. Tile indices follow map coordinates so the pattern continues across chunk boundaries. Small green and gold flecks are part of the ground texture.
+
+Standalone grass clumps and single flowers, including the spiral bloom, have been removed. The three-flower clusters are passable. The rock piles and stump block their base tile. The character sprites, tree artwork, shadows, and camera carry over from v3.

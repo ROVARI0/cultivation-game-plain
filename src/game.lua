@@ -220,7 +220,7 @@ local function beginWorld()
     if not worldCanvas or worldCanvas:getWidth() ~= canvasWidth
         or worldCanvas:getHeight() ~= canvasHeight then
         worldCanvas = love.graphics.newCanvas(canvasWidth, canvasHeight, {dpiscale = 1})
-        worldCanvas:setFilter("nearest", "nearest")
+        worldCanvas:setFilter("linear", "linear")
     end
 
     local previousCanvas = love.graphics.getCanvas()
